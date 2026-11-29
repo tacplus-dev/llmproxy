@@ -31,3 +31,4 @@ Append-only: add entries at the end, never edit or remove one (CI enforces it). 
 - 2026-11-28 looper issue ci.yml: workflow_dispatch, so the looper's nightly runs CI on each supported release line (#82)
 - 2026-11-28 looper issue rsa 0.9.10 (RUSTSEC-2023-0071, Marvin attack, no fix) via the generated chassis (#9)
 - 2026-11-28 looper issue Pinned images behind their lines: relock (tacplus.lock: tacplus 2.6.14 → 2.6.16, and 1 more) (#84)
+- 2026-11-29 looper issue Pinned images behind their lines: relock (tacplus.lock: tacplus 2.6.16 → 2.6.17, and 1 more) (#87)
