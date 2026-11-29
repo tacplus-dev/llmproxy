@@ -23,6 +23,8 @@ patch arrives only as a commit that moves the lock: in the line's build image,
 The release image's base is pinned the same way: the Dockerfile's `FROM` names `debian:trixie-slim` by the digest
 of its multi-arch index, and `just gates` fails on a `FROM` without one (#63, #64). The base's fixes arrive only as a
 commit that moves the digest to the tag's current index (`docker buildx imagetools inspect debian:trixie-slim`).
+A fix is pinned in the image only until a digest carries it: zlib1g `1:1.3.dfsg+really1.3.1-1+deb13u1`
+(CVE-2026-85091, #67) was installed by version until the digest moved to a base that ships it (#81).
 
 ## Releasing
 

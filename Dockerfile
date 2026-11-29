@@ -1,23 +1,21 @@
 # Public base, deliberately and visibly: tacplus-dev builds with nothing from a
 # private registry (PROVENANCE.md names the hardened base this replaces).
-# Pinned by digest, its multi-arch index (#64): the tag moves, so the same
-# Dockerfile would build on a different base. Taking the base's fixes is a commit
-# that moves the digest (the tag's current index, from the registry).
-FROM debian:trixie-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2
+# Pinned by digest, the tag's multi-arch index (#63): the base's unfixed HIGH
+# findings (util-linux, ncurses, sqlite, systemd, acl, perl-base) fail nothing
+# until Debian fixes them; then the nightly turns them blocking, and the fix is
+# a commit moving this digest (Jody, 2026-11-17 on #63).
+FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 
 # The generated ServiceManager talks TLS to kernel, and this service also
 # makes an outbound TLS call of its own to api.anthropic.com — the ONE
 # outbound credential-bearing call in the whole fleet (see src/anthropic.rs).
 # libssl is already present in trixie-slim; ca-certificates is not.
-# The upgrade applies trixie-security's fixes the base tag does not carry yet
-# (zlib1g 1+deb13u1, CVE-2026-85091: #62), at every image build.
-# zlib1g's fix is installed from trixie-security by version (#67): the base
-# ships 1+b1 (CVE-2026-85091), so a build either has 1+deb13u1 or fails.
-# Drop the pin with the move to a base that carries it.
+# The upgrade applies trixie-security's fixes the base tag does not carry yet,
+# at every image build (#62). The base digest carries zlib1g 1+deb13u1
+# (CVE-2026-85091, #67), so it needs no version pin of its own.
 RUN apt-get update -qq \
  && apt-get upgrade -y -qq --no-install-recommends \
  && apt-get install -y -qq --no-install-recommends ca-certificates \
-      zlib1g=1:1.3.dfsg+really1.3.1-1+deb13u1 \
  && rm -rf /var/lib/apt/lists/*
 
 # llmproxy needs no root: it runs as a fixed UID/GID, not a useradd default, so
