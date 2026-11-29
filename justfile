@@ -32,5 +32,45 @@ image-user:
   user="$(grep -E '^USER ' Dockerfile | tail -n1 | awk '{print $2}' || true)"
   test "$user" = "65532:65532" || { echo "Dockerfile: the last USER must be 65532:65532, not '${user:-root}'" >&2; exit 1; }
 
+# The release image's binary is built for each of its platforms in the Dockerfile, in the build image tacplus.lock
+# pins, the one the gates build and test it in (#85): the gates build for their runner's machine alone, so the image
+# copies no binary of theirs (looper#287).
+image-build:
+  #!/usr/bin/env bash
+  set -euo pipefail
+  want="$(awk '$1 == "build_image:" { print $2 }' tacplus.lock)"
+  got="$(awk '$1 == "FROM" && $NF == "build" && $(NF - 1) == "AS" { print $2 }' Dockerfile)"
+  test -n "$want" && test "$got" = "$want" \
+    || { echo "Dockerfile: the build stage must be FROM tacplus.lock's build_image $want AS build, not '${got:-none}' (#85)" >&2; exit 1; }
+  grep -qxF 'COPY --from=build /src/target/release/llmproxy /usr/local/bin/llmproxy' Dockerfile \
+    || { echo "Dockerfile: the image must copy llmproxy from the build stage, not from the context (#85)" >&2; exit 1; }
+
+# The release image's launcher (PID 1) is a tacplus-dev/launcher release the Dockerfile pins by version and by each
+# binary's sha256 (#85), and the gates fail unless each binary is built with the Go the release's go.mod's
+# toolchain line names and govulncheck finds no vulnerability in it (#68): the build's security checks never read it.
+launcher:
+  #!/usr/bin/env bash
+  set -euo pipefail
+  arg() { sed -nE "s/^ARG $1=(.*)$/\1/p" Dockerfile; }
+  version="$(arg LAUNCHER_VERSION)"
+  [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] \
+    || { echo "Dockerfile: LAUNCHER_VERSION must name a tacplus-dev/launcher release, not '$version' (#85)" >&2; exit 1; }
+  url="https://github.com/tacplus-dev/launcher/releases/download/$version"
+  want="$(curl -sSfL "https://raw.githubusercontent.com/tacplus-dev/launcher/$version/go.mod" | awk '$1 == "toolchain" { print $2 }')"
+  [[ -n "$want" ]] || { echo "launcher $version: go.mod lacks a toolchain line (#68)" >&2; exit 1; }
+  dir="$(mktemp -d)"; trap 'rm -rf "$dir"' EXIT
+  for arch in amd64 arm64; do
+    sum="$(arg "LAUNCHER_SHA256_$arch")"
+    [[ "$sum" =~ ^[0-9a-f]{64}$ ]] || { echo "Dockerfile: LAUNCHER_SHA256_$arch must be a sha256, not '$sum' (#85)" >&2; exit 1; }
+    grep -qF -- "--checksum=sha256:\${LAUNCHER_SHA256_$arch}" Dockerfile \
+      || { echo "Dockerfile: the launcher-linux-$arch ADD must check LAUNCHER_SHA256_$arch (#85)" >&2; exit 1; }
+    curl -sSfL -o "$dir/launcher-linux-$arch" "$url/launcher-linux-$arch"
+    echo "$sum  $dir/launcher-linux-$arch" | sha256sum -c --quiet - \
+      || { echo "launcher-linux-$arch $version: not the binary LAUNCHER_SHA256_$arch names (#85)" >&2; exit 1; }
+    got="$(go version "$dir/launcher-linux-$arch" | awk '{ print $2 }')"
+    [[ "$got" == "$want" ]] || { echo "launcher-linux-$arch $version: built with $got, not $want (#68)" >&2; exit 1; }
+    go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 -mode=binary "$dir/launcher-linux-$arch"
+  done
+
 # The gates every change passes before it is pushed.
-gates: image-user test
+gates: image-user image-build launcher test

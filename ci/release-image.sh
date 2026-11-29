@@ -4,11 +4,11 @@
 #
 # Usage:  ci/release-image.sh VERSION REVISION [TAG...]
 #
-# The Dockerfile takes its binaries from beside it, as the fleet's image pipeline puts them there: for each
-# architecture this stages a build context with target/<triple>/release/llmproxy as target/release/llmproxy and
-# target/launcher/launcher-linux-<arch>, and builds it labelled with VERSION and REVISION. With TAGs, each
-# architecture is pushed by digest and $IMAGE:<TAG> (each TAG) is pointed at both. Without, nothing is pushed:
-# the dry run. ARCHS (default "amd64 arm64") narrows it for a local build.
+# The Dockerfile builds the binary for each architecture itself and fetches the launcher (#85): this stages a build
+# context with what it COPYs (the sources and the generated crates of `tacplus build`), and builds it once per
+# architecture, labelled with VERSION and REVISION. With TAGs, each architecture is pushed by digest and
+# $IMAGE:<TAG> (each TAG) is pointed at both. Without, nothing is pushed: the dry run. ARCHS (default
+# "amd64 arm64") narrows it for a local build.
 set -euo pipefail
 
 version="$1"
@@ -17,28 +17,26 @@ shift 2
 image="${IMAGE:-ghcr.io/tacplus-dev/llmproxy}"
 root="$(cd "$(dirname "$0")/.." && pwd)"
 
+ctx="$root/target/image/context"
+rm -rf "$ctx"
+mkdir -p "$ctx/target"
+cp -R "$root/Dockerfile" "$root/Cargo.toml" "$root/Cargo.lock" "$root/src" "$root/proto" "$root/scripts" "$ctx/"
+cp -R "$root/target/generated-sources" "$ctx/target/"
+
 digests=()
 for arch in ${ARCHS:-amd64 arm64}; do
   case "$arch" in
-    amd64) triple=x86_64-unknown-linux-gnu ;;
-    arm64) triple=aarch64-unknown-linux-gnu ;;
+    amd64 | arm64) ;;
     *) echo "release-image.sh: unsupported architecture $arch" >&2; exit 1 ;;
   esac
-  ctx="$root/target/image/$arch"
-  rm -rf "$ctx"
-  mkdir -p "$ctx/target/release"
-  cp "$root/Dockerfile" "$ctx/"
-  cp -R "$root/scripts" "$ctx/scripts"
-  cp "$root/target/$triple/release/llmproxy" "$ctx/target/release/llmproxy"
-  cp "$root/target/launcher/launcher-linux-$arch" "$ctx/"
 
   output="type=cacheonly"
   (($#)) && output="type=image,name=$image,push-by-digest=true,name-canonical=true,push=true"
   docker buildx build --platform "linux/$arch" \
     --build-arg "VERSION=$version" --build-arg "REVISION=$revision" \
-    --output "$output" --metadata-file "$ctx.json" "$ctx"
+    --output "$output" --metadata-file "$ctx-$arch.json" "$ctx"
   if (($#)); then
-    digest="$(jq -r '."containerimage.digest"' "$ctx.json")"
+    digest="$(jq -r '."containerimage.digest"' "$ctx-$arch.json")"
     echo "linux/$arch: $image@$digest"
     digests+=("$image@$digest")
   fi
