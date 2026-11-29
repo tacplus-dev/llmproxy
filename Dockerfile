@@ -1,3 +1,37 @@
+# The launcher every service runs under (github.com/tacplus-dev/launcher): PID 1
+# that forwards signals, propagates the exit code, and kills a deadlocked child
+# on gRPC health. It comes from a pinned launcher release, each binary's sha256
+# from that release's checksums.txt: the build fails on any other binary. To move
+# it, change the version and both checksums together; `just launcher` checks the
+# Go each was built with and runs govulncheck on both (#68, #85).
+ARG LAUNCHER_VERSION=v0.1.0
+ARG LAUNCHER_SHA256_amd64=903693ab56879b5a5b54779c3e20efa3ddd5f1269fb0c2274882befb7df69e0f
+ARG LAUNCHER_SHA256_arm64=f07933da11e08812afa87d814ecbd187087f20c2af7f62d0c1d356754643ec16
+
+# Both binaries are fetched and checked in one stage, and the final stage copies
+# its platform's.
+FROM scratch AS launcher
+ARG LAUNCHER_VERSION
+ARG LAUNCHER_SHA256_amd64
+ARG LAUNCHER_SHA256_arm64
+ADD --chmod=0755 --checksum=sha256:${LAUNCHER_SHA256_amd64} \
+    https://github.com/tacplus-dev/launcher/releases/download/${LAUNCHER_VERSION}/launcher-linux-amd64 /launcher-amd64
+ADD --chmod=0755 --checksum=sha256:${LAUNCHER_SHA256_arm64} \
+    https://github.com/tacplus-dev/launcher/releases/download/${LAUNCHER_VERSION}/launcher-linux-arm64 /launcher-arm64
+
+# The binary, built for each platform of the image in the build image tacplus.lock
+# pins (multi-arch, Debian 13.8 like the base below): the gates build for their
+# runner's machine alone, so a binary of theirs cannot ship (#85, looper#287).
+# The generated crates are the gates' (`tacplus build`), as the release's other
+# outputs are. `just image-build` checks this FROM is tacplus.lock's build_image.
+FROM ghcr.io/tacplus-dev/tacplus/build:2.6.14@sha256:3ce0f7c5ef5564f12386b9c82665534b03239005daa08ee0c566fdf60ba79196 AS build
+WORKDIR /src
+COPY Cargo.toml Cargo.lock ./
+COPY src src
+COPY proto proto
+COPY target/generated-sources target/generated-sources
+RUN cargo build --release --locked
+
 # Public base, deliberately and visibly: tacplus-dev builds with nothing from a
 # private registry (PROVENANCE.md names the hardened base this replaces).
 # Pinned by digest, the tag's multi-arch index (#63): the base's unfixed HIGH
@@ -28,15 +62,12 @@ RUN groupadd --system --gid 65532 llmproxy \
 
 # No grpc_health_probe: the operator renders tcpSocket probes on 8443
 # (grpcProbe8443 in the chart), so the binary would be dead weight.
-COPY target/release/llmproxy /usr/local/bin/llmproxy
+COPY --from=build /src/target/release/llmproxy /usr/local/bin/llmproxy
 # The harness-scripted stand-in's scripts (src/scripted.rs SCRIPTS_DIR).
 COPY scripts /usr/share/llmproxy/scripts
 
-# Every service runs under the launcher (github.com/tacplus-dev/launcher): PID 1
-# that forwards signals, propagates the exit code, and kills a deadlocked child
-# on gRPC health. The fleet's image pipeline puts the binary beside the Dockerfile.
 ARG TARGETARCH
-COPY launcher-linux-${TARGETARCH} /usr/local/bin/launcher
+COPY --from=launcher /launcher-${TARGETARCH} /usr/local/bin/launcher
 ENV LAUNCH_CMD="llmproxy" HEALTH_PORT=8443
 USER 65532:65532
 ENTRYPOINT ["launcher"]

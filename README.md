@@ -49,10 +49,13 @@ release ([ci/release-notes.sh](ci/release-notes.sh)). A pre-release (`v0.2.0-rc.
 Running the workflow by hand (`gh workflow run release.yml -f version=v0.1.1`) is a dry run: it builds both
 architectures and prints the tags and notes that version would get, and publishes nothing.
 
-The image runs under the [launcher](https://github.com/tacplus-dev/launcher), built from source at the commit
-`LAUNCHER_COMMIT` in release.yml names (launcher v0.1.0), with the Go its go.mod's `toolchain` line names: the
-release fails unless each launcher binary was built with that Go and `govulncheck -mode=binary` finds nothing in
-it (#68), since the build's security checks do not read the launcher.
+The Dockerfile builds itself what the image ships (#85), so the build pipeline (tacplus-dev/build) and release.yml
+publish the same image from the same commit: `llmproxy` is built for each platform in a stage on the build image
+tacplus.lock pins (`just gates` checks it is that one), from the sources and the crates `tacplus build` generated.
+The image runs under the [launcher](https://github.com/tacplus-dev/launcher) release the Dockerfile pins
+(`LAUNCHER_VERSION`, v0.1.0), each binary by the sha256 of that release's checksums.txt; `just gates` fails unless
+each was built with the Go the release's go.mod's `toolchain` line names and `govulncheck -mode=binary` finds
+nothing in it (#68), since the build's security checks do not read the launcher.
 
 ## Provenance
 
