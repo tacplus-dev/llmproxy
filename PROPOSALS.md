@@ -175,5 +175,15 @@ the looper then marks it `promoted` or `declined` here with the date.
   security-exceptions.yaml and no `USER` line, and #26 brings both. Until #26 merges, every release/0.1 backport
   builds red in the same way, and the patch they all name, v0.1.7, cannot be cut on the line either. Merging #26 first, then the rest in issue order, each rebased onto the one before, clears the queue.
   Merging pull requests into a release branch is a member's step, not a looper's.
+- **release.yml still builds what the Dockerfile now builds itself** (2026-11-29, #85): since #85 the Dockerfile
+  builds `llmproxy` per platform and fetches the launcher by checksum, and ci/release-image.sh only stages the
+  sources for it. release.yml's "llmproxy, both architectures" and "launcher, both architectures" steps, its
+  launcher checkout and setup-go, and `LAUNCHER_COMMIT` now build binaries nothing copies. The looper cannot drop
+  them: origin refuses its credential any change under `.github/workflows/`. A person removes them; `just launcher`
+  already runs #68's Go-version and govulncheck checks on the release binaries the Dockerfile pins.
+- **The build stage's image is scanned as shipped** (2026-11-29, #85): looper-scan's `base_images` reports the
+  build image of the Dockerfile's `build` stage as `shipped`, though the image ships only the binary copied from
+  it. A fixable HIGH in the build image (2.6.14's libzstd, CVE-2026-124851) then fails the release. The fix is the
+  looper's: tacplus-dev/looper#289.
 
 ## Promoted / declined
