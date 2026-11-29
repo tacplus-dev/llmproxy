@@ -48,5 +48,13 @@ image-base:
   unpinned="$(grep -E '^FROM ' Dockerfile | grep -vE '^FROM [^ ]+@sha256:[0-9a-f]{64}( |$)' || true)"
   test -z "$unpinned" || { echo "Dockerfile: every FROM must be pinned by digest (name:tag@sha256:...), not: $unpinned (#63, #64)" >&2; exit 1; }
 
+# zlib1g is installed from trixie-security by version (#67): the base ships 1+b1 (CVE-2026-85091), and a
+# version builds the same package every time or fails. It moves with the base.
+image-zlib:
+  #!/usr/bin/env bash
+  set -euo pipefail
+  grep -A3 -E '^RUN apt-get update' Dockerfile | grep -qF 'zlib1g=1:1.3.dfsg+really1.3.1-1+deb13u1' \
+    || { echo "Dockerfile: the apt step must install zlib1g=1:1.3.dfsg+really1.3.1-1+deb13u1 by version (#67)" >&2; exit 1; }
+
 # The gates every change passes before it is pushed.
-gates: image-user image-upgrade image-base test
+gates: image-user image-upgrade image-base image-zlib test
