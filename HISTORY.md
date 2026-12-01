@@ -32,3 +32,8 @@ Append-only: add entries at the end, never edit or remove one (CI enforces it). 
 - 2026-11-28 looper issue rsa 0.9.10 (RUSTSEC-2023-0071, Marvin attack, no fix) via the generated chassis (#9)
 - 2026-11-28 looper issue Pinned images behind their lines: relock (tacplus.lock: tacplus 2.6.14 → 2.6.16, and 1 more) (#84)
 - 2026-11-29 looper issue Pinned images behind their lines: relock (tacplus.lock: tacplus 2.6.16 → 2.6.17, and 1 more) (#87)
+- 2026-11-30 looper issue curve25519-dalek 5.0.0 (RUSTSEC-2026-0620, AVX-512 scalar multiplication bug): bump to 5.1.0 (#90)
+- 2026-12-01 looper release v0.2.2 (https://github.com/tacplus-dev/llmproxy/releases/tag/v0.2.2)
+- 2026-12-01 looper release v0.2.3 (https://github.com/tacplus-dev/llmproxy/releases/tag/v0.2.3)
+- 2026-12-01 looper release v0.2.4 (https://github.com/tacplus-dev/llmproxy/releases/tag/v0.2.4)
+- 2026-12-01 looper release v0.2.5 (https://github.com/tacplus-dev/llmproxy/releases/tag/v0.2.5)
