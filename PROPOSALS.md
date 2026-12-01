@@ -18,6 +18,10 @@ the looper then marks it `promoted` or `declined` here with the date.
   On 2026-11-22 (#72) tacplus.lock moved to 2.6.13, whose generated httpclient no longer declares `backoff`
   (tacplus-dev/tacplus#319): `backoff` and `instant` left Cargo.lock. `rustls-pemfile`, `unsafe-libyaml` and
   `chrono` remain.
+  On 2026-12-01 (#18) tacplus.lock moved to 2.7.2, whose generated Rust takes `serde-saphyr` and its own `wkt`
+  crate: `rustls-pemfile`, `chrono`, `prost-wkt`/`prost-wkt-types` and `pbjson-types` left Cargo.lock. Only
+  `unsafe-libyaml` remains, now through llmproxy's own `serde_yaml` 0.9 (src/scripted.rs, the scripted stand-in's
+  data files): moving that to `serde-saphyr`, which the lock already carries, is this repository's change.
 - **ROADMAP.md still names tacplus floor 2.4** (2026-10-29, #11; 2026-11-06, #21; 2026-11-07, #22, where Jody asked for "Now" to name the floor in force): the floor moved to 2.5 (#11)
   and then 2.6, pinned in tacplus.lock (#21; tacplus.yaml, STATE.md), and the current release is v0.1.5, but
   ROADMAP.md's opening line says "Current line v0.1.0; tacplus floor 2.4". ROADMAP.md is Jody's and loopers do not
@@ -167,6 +171,13 @@ the looper then marks it `promoted` or `declined` here with the date.
   `needs-decision` issue that names them. If the rule filed HIGH and CRITICAL findings only when `fix` is true (or
   `blocking`), Jody's #63 decision would hold without a parked issue. That change is tacplus-dev/looper's. The same
   holds for gateway#39 and the fleet's other debian-based images.
+- **#18's backport to release/0.1 needs that line on tacplus 2.7** (2026-12-01, #18): the fix puts the turn's
+  `trace_id` in field 200 of each `tools/call` frame's `mcp.McpRequest`, a field tacplus generates only from 2.7
+  (tacplus-dev/tacplus#327). release/0.1 is on the 2.6 floor (2.6.1 pinned, 2.6.14 in its open #88), so a backport
+  would also move that line's floor to 2.7, with main's `proto/dependencies.yaml` Rust pins and a re-resolved
+  Cargo.lock: more than the fix and its test that docs/VERSIONING.md (tacplus) allows a release-branch pull request.
+  Recommendation: leave release/0.1 without it (callers that need the trace take 0.2), unless Jody wants the line
+  moved to 2.7; either way it is Jody's to decide, on #18.
 - **release/0.1's backports wait unmerged, and its builds fail the security checks until #26 merges** (2026-11-23,
   #75): ten backports are open against release/0.1 (#26, #59, #61, #65, #66, #70, #71, #74, #78, #79), the
   oldest from #25. The build pipeline's run of #79 (https://gitlab.com/tacplus-dev/build/-/pipelines/3102848285, on

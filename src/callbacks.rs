@@ -37,11 +37,13 @@ pub struct CallbackStream {
 }
 
 impl CallbackStream {
-    /// Sends one JSON-RPC frame and returns where its answer will arrive.
+    /// Sends one JSON-RPC frame, carrying the `trace_id` of the request that
+    /// caused it, and returns where its answer will arrive.
     pub async fn call(
         &self,
         frame_id: &str,
         payload: String,
+        trace_id: &str,
     ) -> Result<oneshot::Receiver<String>, CallbackLost> {
         let (tx, rx) = oneshot::channel();
         self.pending.lock().unwrap().insert(frame_id.to_string(), tx);
@@ -52,6 +54,8 @@ impl CallbackStream {
                     payload,
                     // llmproxy is a platform service, not tenant_owned: its carrier names no tenant.
                     tenant: String::new(),
+                    trace_id: trace_id.to_string(),
+                    ..Default::default()
                 }))
                 .await
                 .is_ok(),
