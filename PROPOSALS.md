@@ -171,6 +171,13 @@ the looper then marks it `promoted` or `declined` here with the date.
   `needs-decision` issue that names them. If the rule filed HIGH and CRITICAL findings only when `fix` is true (or
   `blocking`), Jody's #63 decision would hold without a parked issue. That change is tacplus-dev/looper's. The same
   holds for gateway#39 and the fleet's other debian-based images.
+- **#18's backport to release/0.1 needs that line on tacplus 2.7** (2026-12-01, #18): the fix puts the turn's
+  `trace_id` in field 200 of each `tools/call` frame's `mcp.McpRequest`, a field tacplus generates only from 2.7
+  (tacplus-dev/tacplus#327). release/0.1 is on the 2.6 floor (2.6.1 pinned, 2.6.14 in its open #88), so a backport
+  would also move that line's floor to 2.7, with main's `proto/dependencies.yaml` Rust pins and a re-resolved
+  Cargo.lock: more than the fix and its test that docs/VERSIONING.md (tacplus) allows a release-branch pull request.
+  Recommendation: leave release/0.1 without it (callers that need the trace take 0.2), unless Jody wants the line
+  moved to 2.7; either way it is Jody's to decide, on #18.
 - **release/0.1's backports wait unmerged, and its builds fail the security checks until #26 merges** (2026-11-23,
   #75): ten backports are open against release/0.1 (#26, #59, #61, #65, #66, #70, #71, #74, #78, #79), the
   oldest from #25. The build pipeline's run of #79 (https://gitlab.com/tacplus-dev/build/-/pipelines/3102848285, on
