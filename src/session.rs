@@ -161,7 +161,7 @@ impl LlmProxyService {
                 return Ok(turn.finish(StopReason::EndTurn));
             }
 
-            let (results, lost) = self.run_tools(&caller, &req.turn_id, &calls, &cfg).await;
+            let (results, lost) = self.run_tools(&caller, &req.turn_id, &req.trace_id, &calls, &cfg).await;
             wire.push(WireMessage::tool_results(&results));
             turn.appended.push(tool_result_message(&results));
             if lost {
@@ -200,11 +200,12 @@ impl LlmProxyService {
 
     /// Sends one `tools/call` frame per tool_use down the caller's stream and
     /// collects the answers. Returns the tool_results in tool_use order and
-    /// whether the stream was lost.
+    /// whether the stream was lost. Each frame carries the turn's `trace_id`.
     async fn run_tools(
         &self,
         caller: &str,
         turn_id: &str,
+        trace_id: &str,
         calls: &[ToolCall<'_>],
         cfg: &llmproxy_model::types::services::llmproxy::llmproxy::Config,
     ) -> (Vec<WireToolResult>, bool) {
@@ -236,7 +237,7 @@ impl LlmProxyService {
                     "_meta": {"turn": turn_id},
                 },
             });
-            let answer = stream.call(&frame_id, frame.to_string()).await.ok();
+            let answer = stream.call(&frame_id, frame.to_string(), trace_id).await.ok();
             sent.push((frame_id, answer, tokio::time::Instant::now() + timeout));
         }
 
