@@ -55,6 +55,7 @@ impl CallbackStream {
                     // llmproxy is a platform service, not tenant_owned: its carrier names no tenant.
                     tenant: String::new(),
                     trace_id: trace_id.to_string(),
+                    ..Default::default()
                 }))
                 .await
                 .is_ok(),
