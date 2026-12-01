@@ -32,12 +32,13 @@ image-user:
   user="$(grep -E '^USER ' Dockerfile | tail -n1 | awk '{print $2}' || true)"
   test "$user" = "65532:65532" || { echo "Dockerfile: the last USER must be 65532:65532, not '${user:-root}'" >&2; exit 1; }
 
-# The release image's base is pinned by digest (#63, #64): a tag moves under the same Dockerfile, so every FROM names
-# its image's sha256, and taking the base's fixes is a commit that moves the digest.
+# The release image's base is pinned by digest (#63, #67): a move of the tag cannot change the image, and a base
+# fix (zlib1g 1+deb13u1 for CVE-2026-85091, #67) arrives as a commit that moves the digest, which the build's
+# security checks scan. Every FROM is (#64), but a stage's FROM scratch, which names no image.
 image-base:
   #!/usr/bin/env bash
   set -euo pipefail
-  unpinned="$(grep -E '^FROM ' Dockerfile | grep -vE '^FROM [^ ]+@sha256:[0-9a-f]{64}( |$)' || true)"
+  unpinned="$(grep -E '^FROM ' Dockerfile | grep -vE '^FROM ([^ ]+@sha256:[0-9a-f]{64}|scratch)( |$)' || true)"
   test -z "$unpinned" || { echo "Dockerfile: every FROM must be pinned by digest (name:tag@sha256:...), not: $unpinned (#63, #64)" >&2; exit 1; }
 
 # The gates every change passes before it is pushed.

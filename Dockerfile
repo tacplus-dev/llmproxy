@@ -1,9 +1,8 @@
 # Public base, deliberately and visibly: tacplus-dev builds with nothing from a
 # private registry (PROVENANCE.md names the hardened base this replaces).
-# Pinned by digest, its multi-arch index (#64): the tag moves, so the same
-# Dockerfile would build on a different base. Taking the base's fixes is a commit
-# that moves the digest (the tag's current index, from the registry).
-FROM debian:trixie-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2
+# Pinned by digest, the tag's multi-arch index (#63): Debian 13.8, whose zlib1g
+# is 1+deb13u1 (CVE-2026-85091, #67). A base fix is a commit moving this digest.
+FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 
 # The generated ServiceManager talks TLS to kernel, and this service also
 # makes an outbound TLS call of its own to api.anthropic.com — the ONE
