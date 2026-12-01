@@ -20,8 +20,6 @@ generate:
 
 # protoc on the path: a dependency's build script (prost-wkt-types) runs it.
 build: generate
-  cargo metadata --format-version 1 > /dev/null
-  echo '=====LOCKDIFF-BEGIN'; git diff Cargo.lock; echo '=====LOCKDIFF-END'
   cargo build --locked
 
 test: build
