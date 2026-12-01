@@ -18,6 +18,11 @@ the looper then marks it `promoted` or `declined` here with the date.
   On 2026-11-22 (#72) tacplus.lock moved to 2.6.13, whose generated httpclient no longer declares `backoff`
   (tacplus-dev/tacplus#319): `backoff` and `instant` left Cargo.lock. `rustls-pemfile`, `unsafe-libyaml` and
   `chrono` remain.
+  On 2026-12-01 (#86) tacplus.lock moved to 2.7.2, whose generated Rust reads YAML with `serde-saphyr`
+  (tacplus-dev/tacplus#320) and no longer uses chrono or prost-wkt-types (tacplus-dev/tacplus#862): `chrono` and
+  `rustls-pemfile` left Cargo.lock. `unsafe-libyaml` remains only through llmproxy's own `serde_yaml` 0.9, which
+  src/scripted.rs uses for scripts/*.yaml: moving it to `serde-saphyr`, already in the lock, would drop it (a
+  change here; YAML 1.2 Core reads an unquoted `yes` as a string, so the scripts need a look).
 - **ROADMAP.md still names tacplus floor 2.4** (2026-10-29, #11; 2026-11-06, #21; 2026-11-07, #22, where Jody asked for "Now" to name the floor in force): the floor moved to 2.5 (#11)
   and then 2.6, pinned in tacplus.lock (#21; tacplus.yaml, STATE.md), and the current release is v0.1.5, but
   ROADMAP.md's opening line says "Current line v0.1.0; tacplus floor 2.4". ROADMAP.md is Jody's and loopers do not
@@ -50,6 +55,12 @@ the looper then marks it `promoted` or `declined` here with the date.
   exceptions stay.
   ci.yml's header comment still says the gates "generate with tacplus at the floor tacplus.yaml declares"; it is
   the release tacplus.lock pins now (#21), and a looper cannot push a workflow change (no `workflows` permission).
+
+- **tacplus 2.8 is released: the floor moves again** (2026-12-01, #86): #86 moved the floor to 2.7 (pinned to
+  2.7.2), as its acceptance criteria ask, but v2.8.0 was released the same day (`gh release list --repo
+  tacplus-dev/tacplus`; `build:2.8.0` is published) and the floor follows the newest released line. 2.8.0 carries
+  tacplus#829, #855 and #368 as 2.7.2 does. Its move is its own issue (the nightly scan files it), with the same
+  steps: tacplus.yaml, `tacplus pin`, the Dockerfile's build stage, Cargo.lock, README.md and STATE.md.
 
 - **The nightly scan rechecks xAI for keyless auth** (2026-10-31, #13): Jody's decision on #13 keeps xAI (Grok) out
   until it offers workload identity federation or another keyless method, and asks that "the nightly scan rechecks
