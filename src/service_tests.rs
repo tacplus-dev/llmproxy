@@ -294,13 +294,16 @@ impl Harness {
 
         let seen = Arc::new(Mutex::new(Vec::new()));
         let tenants = Arc::new(Mutex::new(Vec::new()));
+        let trace_ids = Arc::new(Mutex::new(Vec::new()));
         let (ended_tx, ended_rx) = tokio::sync::oneshot::channel();
         let recorded = seen.clone();
         let recorded_tenants = tenants.clone();
+        let recorded_trace_ids = trace_ids.clone();
         let mut tx = Some(tx);
         tokio::spawn(async move {
             while let Some(Ok(frame)) = frames.next().await {
                 recorded_tenants.lock().unwrap().push(frame.tenant);
+                recorded_trace_ids.lock().unwrap().push(frame.trace_id);
                 let frame: serde_json::Value = serde_json::from_str(&frame.payload).unwrap();
                 recorded.lock().unwrap().push(frame.clone());
                 match answer {
@@ -312,7 +315,7 @@ impl Harness {
                         });
                         let payload = reply.to_string();
                         if let Some(tx) = &tx {
-                            tx.send(McpResponse { payload }).await.unwrap();
+                            tx.send(McpResponse { payload, ..Default::default() }).await.unwrap();
                         }
                     }
                     Answer::Never => {}
@@ -332,7 +335,7 @@ impl Harness {
         })
         .await
         .expect("callback stream registered");
-        CallbackClient { seen, tenants, ended: ended_rx }
+        CallbackClient { seen, tenants, trace_ids, ended: ended_rx }
     }
 }
 
@@ -346,6 +349,7 @@ enum Answer {
 struct CallbackClient {
     seen: Arc<Mutex<Vec<serde_json::Value>>>,
     tenants: Arc<Mutex<Vec<String>>>,
+    trace_ids: Arc<Mutex<Vec<String>>>,
     ended: tokio::sync::oneshot::Receiver<()>,
 }
 
@@ -357,6 +361,11 @@ impl CallbackClient {
     /// Each frame's `tenant`, in the order the frames arrived.
     fn tenants(&self) -> Vec<String> {
         self.tenants.lock().unwrap().clone()
+    }
+
+    /// Each frame's `trace_id`, in the order the frames arrived.
+    fn trace_ids(&self) -> Vec<String> {
+        self.trace_ids.lock().unwrap().clone()
     }
 }
 
@@ -488,6 +497,20 @@ async fn a_tool_use_round_trips_through_the_callers_stream() {
     let user_id = second["metadata"]["user_id"].as_str().unwrap();
     assert_eq!(user_id.len(), 64);
     assert!(!user_id.contains("spiffe"));
+}
+
+/// The tool calls a turn sends down the caller's stream are caused by that turn's
+/// request, so each carries its trace_id (field 200; tacplus docs/USER.md, Distributed Tracing).
+#[tokio::test]
+async fn a_turns_trace_id_rides_each_tool_call_frame() {
+    let h = Harness::start().await;
+    let callback = h.open_callback(FRANK_A, Answer::Result).await;
+
+    let req = SessionTurnRequest { trace_id: "trace-t-1".to_string(), ..turn_request("t-1", true) };
+    h.turn(FRANK_A, req).await.expect("turn succeeds");
+    h.turn(FRANK_A, turn_request("t-2", true)).await.expect("untraced turn succeeds");
+
+    assert_eq!(callback.trace_ids(), vec!["trace-t-1".to_string(), String::new()]);
 }
 
 #[tokio::test]
