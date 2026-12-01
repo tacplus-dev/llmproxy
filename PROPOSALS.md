@@ -18,6 +18,10 @@ the looper then marks it `promoted` or `declined` here with the date.
   On 2026-11-22 (#72) tacplus.lock moved to 2.6.13, whose generated httpclient no longer declares `backoff`
   (tacplus-dev/tacplus#319): `backoff` and `instant` left Cargo.lock. `rustls-pemfile`, `unsafe-libyaml` and
   `chrono` remain.
+  On 2026-12-01 (#18) tacplus.lock moved to 2.7.2, whose generated Rust takes `serde-saphyr` and its own `wkt`
+  crate: `rustls-pemfile`, `chrono`, `prost-wkt`/`prost-wkt-types` and `pbjson-types` left Cargo.lock. Only
+  `unsafe-libyaml` remains, now through llmproxy's own `serde_yaml` 0.9 (src/scripted.rs, the scripted stand-in's
+  data files): moving that to `serde-saphyr`, which the lock already carries, is this repository's change.
 - **ROADMAP.md still names tacplus floor 2.4** (2026-10-29, #11; 2026-11-06, #21; 2026-11-07, #22, where Jody asked for "Now" to name the floor in force): the floor moved to 2.5 (#11)
   and then 2.6, pinned in tacplus.lock (#21; tacplus.yaml, STATE.md), and the current release is v0.1.5, but
   ROADMAP.md's opening line says "Current line v0.1.0; tacplus floor 2.4". ROADMAP.md is Jody's and loopers do not
