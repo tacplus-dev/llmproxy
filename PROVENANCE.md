@@ -21,7 +21,7 @@ The first calling service was SeaBeam's `scotty`; `src/anthropic.rs` was moved f
 (2026-09-15), and `src/main.rs`'s logger comment follows its `src/main.rs`. The hardened base image the
 Dockerfile does not use was `registry.gitlab.com/seabeam/schematic/containers/debian/schematic-debian-1-2`;
 `proto/dependencies.yaml` was copied from `schematic` `platform/proto/dependencies.yaml` (rust section); since
-2026-12-01 its rust section is tacplus v2.7.2's `example/proto/dependencies.yaml`, which the 2.7 floor needs (#18).
+2026-12-01 its rust section is tacplus v2.7.2's `example/proto/dependencies.yaml`, which the 2.7 floor needs (#18), and tacplus v2.8.0's, the same pins, since the 2.8 floor (2026-12-02, #109).
 SeaBeam is also the fleet whose launch (2026-12-01) sets when llmproxy cuts `1.0.0` (README, Releasing).
 
 ## Provenance and the divergence rule

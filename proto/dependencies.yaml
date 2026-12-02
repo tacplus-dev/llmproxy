@@ -1,4 +1,4 @@
-# Pins for generated Rust: the rust section of tacplus v2.7.2's example/proto/dependencies.yaml, the line this
+# Pins for generated Rust: the rust section of tacplus v2.8.0's example/proto/dependencies.yaml (as v2.7.2's), the line this
 # repository's floor names (#18). First copied 2026-10-23 from the upstream platform proto (PROVENANCE.md).
 tools:
     go: "1.23"
