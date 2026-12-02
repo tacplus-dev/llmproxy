@@ -1,6 +1,6 @@
 name: ci
 
-# The gates: generate with tacplus at the floor tacplus.yaml declares (ci/tacplus.sh), build, test. The release
+# The gates: generate with the tacplus release tacplus.lock pins (ci/tacplus.sh), build, test. The release
 # runs them on its tag first (release.yml).
 
 on:
@@ -17,7 +17,7 @@ jobs:
   gates:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - run: rustup toolchain install stable --profile minimal && rustup default stable
       # prost-wkt-types' build script runs protoc.
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq protobuf-compiler

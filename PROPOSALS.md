@@ -22,6 +22,9 @@ the looper then marks it `promoted` or `declined` here with the date.
   crate: `rustls-pemfile`, `chrono`, `prost-wkt`/`prost-wkt-types` and `pbjson-types` left Cargo.lock. Only
   `unsafe-libyaml` remains, now through llmproxy's own `serde_yaml` 0.9 (src/scripted.rs, the scripted stand-in's
   data files): moving that to `serde-saphyr`, which the lock already carries, is this repository's change.
+  On 2026-12-02 (#56, Jody's triage of 2026-11-10 and 2026-11-28) security-exceptions.yaml accepts RUSTSEC-2024-0449
+  until 2027-02-10; the others need no exception, being out of Cargo.lock. The serde-saphyr move (keeping the
+  scripts' `- text:` / `- tool_use:` form that `singleton_map_recursive` reads today) drops the entry and the crate.
 - **ROADMAP.md still names tacplus floor 2.4** (2026-10-29, #11; 2026-11-06, #21; 2026-11-07, #22, where Jody asked for "Now" to name the floor in force): the floor moved to 2.5 (#11)
   and then 2.6, pinned in tacplus.lock (#21; tacplus.yaml, STATE.md), and the current release is v0.1.5, but
   ROADMAP.md's opening line says "Current line v0.1.0; tacplus floor 2.4". ROADMAP.md is Jody's and loopers do not
@@ -54,6 +57,7 @@ the looper then marks it `promoted` or `declined` here with the date.
   exceptions stay.
   ci.yml's header comment still says the gates "generate with tacplus at the floor tacplus.yaml declares"; it is
   the release tacplus.lock pins now (#21), and a looper cannot push a workflow change (no `workflows` permission).
+  On 2026-12-02 #56 (with `looper:workflows`) corrects it along with its SHA pins.
 
 - **The nightly scan rechecks xAI for keyless auth** (2026-10-31, #13): Jody's decision on #13 keeps xAI (Grok) out
   until it offers workload identity federation or another keyless method, and asks that "the nightly scan rechecks
@@ -196,5 +200,12 @@ the looper then marks it `promoted` or `declined` here with the date.
   build image of the Dockerfile's `build` stage as `shipped`, though the image ships only the binary copied from
   it. A fixable HIGH in the build image (2.6.14's libzstd, CVE-2026-124851) then fails the release. The fix is the
   looper's: tacplus-dev/looper#289.
+
+- **Keep the SHA-pinned actions moving** (2026-12-02, #56): ci.yml and release.yml now pin each action to a commit
+  SHA (the tag in a comment), so a security fix in an action arrives only when someone moves the pin. Dependabot's
+  `github-actions` ecosystem (a `.github/dependabot.yml`) or a platform equivalent (the nightly scan comparing each pin
+  with its tag's latest release) would propose the moves. planning-files.yml still calls
+  `tacplus-dev/looper/.github/workflows/planning-files.yml@main`: an in-org reusable workflow that semgrep does not
+  flag and that the platform moves for every repository; pinning it is the platform's call (tacplus-dev/looper).
 
 ## Promoted / declined
