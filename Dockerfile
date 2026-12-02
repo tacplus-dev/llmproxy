@@ -24,7 +24,7 @@ ADD --chmod=0755 --checksum=sha256:${LAUNCHER_SHA256_arm64} \
 # runner's machine alone, so a binary of theirs cannot ship (#85, looper#287).
 # The generated crates are the gates' (`tacplus build`), as the release's other
 # outputs are. `just image-build` checks this FROM is tacplus.lock's build_image.
-FROM ghcr.io/tacplus-dev/tacplus/build:2.7.2@sha256:43dbe999db8090cfbb0eed5a0a5cf5970f6d75c6662fc4647111b10a5e08ada8 AS build
+FROM ghcr.io/tacplus-dev/tacplus/build:2.8.0@sha256:2b40f0b31b3143153bfb13f19f61bf5f591184687a846fe4662e4d34ec249911 AS build
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY src src

@@ -43,9 +43,11 @@ async fn main() {
 }
 
 async fn run() -> Result<(), Box<dyn Error>> {
-    // ServiceManager::new() reads BOOTSTRAP_CONFIG, connects to kernel over
-    // mTLS, and returns once the service has an identity and config. sm.run()
-    // then serves the generated gRPC surface and blocks until shutdown.
+    // ServiceManager::new() reads the bootstrap config (-c/--config, else
+    // /etc/tacplus/bootstrap.yaml; no env var since tacplus 2.8, tacplus#262),
+    // connects to kernel over mTLS, and returns once the service has an
+    // identity and config. sm.run() then serves the generated gRPC surface and
+    // blocks until shutdown.
     let sm = Arc::new(ServiceManager::new().await?);
 
     // llm_credential is NOT read here: sm.config() returns the chassis's own
