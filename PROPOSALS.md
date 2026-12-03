@@ -207,5 +207,17 @@ the looper then marks it `promoted` or `declined` here with the date.
   with its tag's latest release) would propose the moves. planning-files.yml still calls
   `tacplus-dev/looper/.github/workflows/planning-files.yml@main`: an in-org reusable workflow that semgrep does not
   flag and that the platform moves for every repository; pinning it is the platform's call (tacplus-dev/looper).
+- **Meter `GenerateCompletionAsService` against the caller's limit** (2026-12-02, #1): since #1, llmproxy knows a
+  caller, a model alias and a spend, and enforces one per-caller daily limit (`Config.caller_micro_usd_per_day`). Only
+  `GenerateSessionTurn` charges it, though. A completion is priced by nobody: its `usage.cost_micro_usd` is 0 and
+  the ledger never sees it, so a caller using completions only (doppelganger) has no limit. Pricing completions
+  from the route, as turns are, and charging the same ledger would close that gap. It changes what callers can
+  spend, so it needs Jody's decision.
+- **The per-caller spend lives in memory** (2026-12-02, #1): `LlmProxyState` declares no usage record, so a restart
+  resets the day's spend. A state record for the caller's spend for the day would make the limit hold across restarts.
+- **The private copy keeps the lanes** (2026-12-02, #1): Jody said on #1 (2026-10-23) that the private copy
+  (seabeam/sonar/backend) does not change yet. Its llmproxy and its agent runtime still use `BudgetBucket`. Once
+  tacplus-dev/tacplus#1228 generates the lanes into the owning service, the private copy can drop them the same
+  way. That copy's owner decides when.
 
 ## Promoted / declined

@@ -17,11 +17,10 @@ use tonic::Status;
 use llmproxy_model::s2sm::handler::Handler;
 use llmproxy_model::s2sm::internal::grpc::servers::services::llmproxy::llm_proxy::LlmProxyHandler;
 use llmproxy_model::types::services::llmproxy::llmproxy::{
-    BucketBalance, Config as LlmProxyConfig, GenerateCompletionRequest,
-    GenerateCompletionResponse, GetBudgetRequest, GetBudgetResponse, ListModelsRequest,
-    ListModelsResponse, Message as ProtoMessage, SessionTurnRequest, SessionTurnResponse, Vendor,
+    Config as LlmProxyConfig, GenerateCompletionRequest, GenerateCompletionResponse,
+    GetBudgetRequest, GetBudgetResponse, ListModelsRequest, ListModelsResponse,
+    Message as ProtoMessage, SessionTurnRequest, SessionTurnResponse, Vendor,
 };
-use llmproxy_model::types::services::llmproxy::llmproxy::BudgetBucket;
 use llmproxy_model::types::sys::healthreport::healthreport::InstanceStatus;
 
 use crate::anthropic::{AnthropicClient, Credential, ANTHROPIC_API_BASE};
@@ -301,23 +300,9 @@ impl LlmProxyHandler for LlmProxyService {
     ) -> Result<GetBudgetResponse, Status> {
         let caller = self.caller_id(caller)?;
         let cfg = self.config();
-        let mut ledger = self.ledger.lock().unwrap();
-        let buckets = [
-            BudgetBucket::DayJob,
-            BudgetBucket::AboveAndBeyond,
-            BudgetBucket::Reserve,
-            BudgetBucket::Personal,
-        ]
-        .into_iter()
-        .map(|bucket| BucketBalance {
-            bucket: bucket as i32,
-            limit_micro_usd: Ledger::limit(&cfg, bucket),
-            spent_micro_usd: ledger.spent(&caller, bucket),
-            ..Default::default()
-        })
-        .collect();
         Ok(GetBudgetResponse {
-            buckets,
+            limit_micro_usd: Ledger::limit(&cfg),
+            spent_micro_usd: self.ledger.lock().unwrap().spent(&caller),
             resets_at_ms: Ledger::resets_at_ms(),
             ..Default::default()
         })

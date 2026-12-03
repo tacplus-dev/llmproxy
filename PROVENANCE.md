@@ -73,6 +73,10 @@ the kernel build following dependencies, is the first composition requirement (r
 - DONE 2026-10-23 (Jody: *"We wont make the change to sonar just yet. just copy it over to its new home
   and make all the changes."*): `crew.proto` and `pigeon.proto` are gone; `BudgetBucket` is declared
   locally with the same values (wire-compatible). Issue #1 still stands for moving the lanes out.
+- DONE (#1): the lanes are out. `BudgetBucket`, the lane fields (`SessionTurnRequest.bucket`, `Usage.bucket`,
+  `GetBudgetResponse.buckets`) and the four lane limits in `Config` are reserved; llmproxy knows a caller, a model
+  alias and a spend, and enforces one per-caller daily limit, `Config.caller_micro_usd_per_day`. The lanes become
+  tacplus-generated code in the owning service (tacplus's half of #1).
 - `auth_services` names Scotty's services. A fleet-neutral allow-list, or configuration, is needed
   before another fleet can use this.
 - `GenerateCompletionRequest` has no output-schema field; doppelganger needs schema-constrained

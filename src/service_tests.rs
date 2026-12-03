@@ -33,7 +33,7 @@ use llmproxy_model::types::services::llmproxy::llmproxy::{
     SessionTurnResponse, StopReason, ToolSpec, Vendor,
 };
 use llmproxy_model::types::services::llmproxy::helpers::config_defaults;
-use llmproxy_model::types::services::llmproxy::llmproxy::{BudgetBucket, ModelRoute};
+use llmproxy_model::types::services::llmproxy::llmproxy::ModelRoute;
 use llmproxy_model::types::sys::accounting::accounting::Event;
 use llmproxy_model::types::sys::mcp::McpResponse;
 
@@ -385,7 +385,6 @@ fn turn_request(thread_id: &str, with_tools: bool) -> SessionTurnRequest {
         thread_id: thread_id.to_string(),
         turn_id: format!("turn-{thread_id}"),
         model_alias: "claude-sonnet".to_string(),
-        bucket: BudgetBucket::DayJob as i32,
         system: "you are frank".to_string(),
         messages: vec![user_text("@frank what's up")],
         tools: if with_tools {
@@ -476,7 +475,6 @@ async fn a_tool_use_round_trips_through_the_callers_stream() {
     let usage = resp.usage.unwrap();
     assert_eq!((usage.input_tokens, usage.output_tokens), (20, 10));
     assert_eq!(usage.cost_micro_usd, 2 * (10 * 3 + 5 * 15));
-    assert_eq!(usage.bucket, BudgetBucket::DayJob as i32);
 
     let frames = callback.frames();
     assert_eq!(frames.len(), 1);
@@ -723,8 +721,8 @@ async fn the_turn_ceiling_stops_before_another_provider_call() {
 }
 
 #[tokio::test]
-async fn an_exhausted_bucket_stops_the_turn_and_shows_in_get_budget() {
-    let h = Harness::start_with(|c| c.default_day_job_micro_usd = 1, None).await;
+async fn an_exhausted_caller_stops_the_turn_and_shows_in_get_budget() {
+    let h = Harness::start_with(|c| c.caller_micro_usd_per_day = 1, None).await;
     let _callback = h.open_callback(FRANK_A, Answer::Result).await;
 
     let resp = h.turn(FRANK_A, turn_request("t-1", true)).await.unwrap();
@@ -737,12 +735,7 @@ async fn an_exhausted_bucket_stops_the_turn_and_shows_in_get_budget() {
         .await
         .unwrap()
         .into_inner();
-    let day_job = budget
-        .buckets
-        .iter()
-        .find(|b| b.bucket == BudgetBucket::DayJob as i32)
-        .unwrap();
-    assert_eq!((day_job.limit_micro_usd, day_job.spent_micro_usd), (1, 105));
+    assert_eq!((budget.limit_micro_usd, budget.spent_micro_usd), (1, 105));
     // Spend is per caller: tenant b's frank has spent nothing.
     let b_budget = h
         .wrapper
@@ -750,7 +743,20 @@ async fn an_exhausted_bucket_stops_the_turn_and_shows_in_get_budget() {
         .await
         .unwrap()
         .into_inner();
-    assert!(b_budget.buckets.iter().all(|b| b.spent_micro_usd == 0));
+    assert_eq!((b_budget.limit_micro_usd, b_budget.spent_micro_usd), (1, 0));
+}
+
+/// The limit is the caller's, not a thread's: what one thread spent stops the
+/// caller's next thread before any provider call.
+#[tokio::test]
+async fn the_limit_spans_the_callers_threads() {
+    let h = Harness::start_with(|c| c.caller_micro_usd_per_day = 1, None).await;
+
+    let resp = h.turn(FRANK_A, turn_request("t-1", false)).await.unwrap();
+    assert_eq!(resp.stop_reason, StopReason::EndTurn as i32);
+    let resp = h.turn(FRANK_A, turn_request("t-2", false)).await.unwrap();
+    assert_eq!(resp.stop_reason, StopReason::BudgetExhausted as i32);
+    assert_eq!(h.anthropic.bodies().len(), 1);
 }
 
 // ---------------------------------------------------------------------------

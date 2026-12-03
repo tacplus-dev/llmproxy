@@ -63,20 +63,6 @@ import "sys/mcp.proto";
 
 option (spec.service) = {name: "llmproxy"};
 
-// BudgetBucket is which lane a turn is charged to. Declared here, locally, so
-// this service carries no product design: it was BudgetBucket, imported
-// from the calling agent's crew proto, with these same values. Per issue #1 the lanes
-// themselves do not belong in llmproxy at all and will move to tacplus-
-// generated code in the owning service; until then the proxy keeps the enum
-// (same wire values) and nothing else of the crew model.
-enum BudgetBucket {
-  BUDGET_BUCKET_UNSPECIFIED = 0;
-  BUDGET_BUCKET_DAY_JOB = 1;
-  BUDGET_BUCKET_ABOVE_AND_BEYOND = 2;
-  BUDGET_BUCKET_RESERVE = 3;
-  BUDGET_BUCKET_PERSONAL = 4;
-}
-
 // Config is delivered by kernel at startup and on every change.
 message Config {
   option (spec.grpc_config) = {service_name: "llmproxy"};
@@ -98,8 +84,8 @@ message Config {
   string default_provider_base_url = 2;
 
   // 3 tenant_tokens_per_day, 4 principal_tokens_per_day: never enforced, and
-  // replaced by the dollar budgets below (crew runtime §10: budgets are money per
-  // caller x bucket, not tokens per tenant/principal).
+  // replaced by the dollar limit below (money per caller, not tokens per
+  // tenant/principal).
   reserved 3, 4;
   reserved "tenant_tokens_per_day", "principal_tokens_per_day";
 
@@ -132,16 +118,13 @@ message Config {
   // oauth_token_path is the token endpoint's path on default_provider_base_url.
   string oauth_token_path = 13 [(spec.default_string) = "/v1/oauth/token", (spec.assert_max_size) = 256];
 
-  // --- Budgets (crew runtime §10, A11, A24, D18), integer micro-USD per day ---
-  //
-  // RESOURCE LIMITS in config, same doctrine as before: the per caller x
-  // bucket ceiling this service enforces. The tenant's own budget is
-  // crew.CompanyStructure.budget_micro_usd, metered by the runtime
-  // (crew.MeteringRun), where over budget is an ask, not a stop.
-  int64 default_day_job_micro_usd = 14 [(spec.default_int) = 1000000, (spec.assert_ge) = 0];
-  int64 default_above_and_beyond_micro_usd = 15 [(spec.default_int) = 1000000, (spec.assert_ge) = 0];
-  int64 default_reserve_micro_usd = 16 [(spec.default_int) = 2000000, (spec.assert_ge) = 0];
-  int64 personal_micro_usd = 17 [(spec.default_int) = 500000, (spec.assert_ge) = 0];
+  // 14-17 were the four budget lanes' limits (day job, above and beyond,
+  // reserve, personal). Lanes are the caller's budgeting policy, not the
+  // proxy's (#1): a caller that splits its spend into lanes keeps them in its
+  // own code. This service knows a caller, a model alias and a spend, and
+  // enforces caller_micro_usd_per_day.
+  reserved 14, 15, 16, 17;
+  reserved "default_day_job_micro_usd", "default_above_and_beyond_micro_usd", "default_reserve_micro_usd", "personal_micro_usd";
 
   // scripted_model_tenants lists the tenants whose callers get the
   // `harness-scripted` stand-in (the harness scenarios, PROVENANCE.md,
@@ -181,6 +164,13 @@ message Config {
   string vertex_location = 27 [(spec.default_string) = "global", (spec.assert_max_size) = 64];
   // Empty means the location's own aiplatform.googleapis.com host.
   string vertex_base_url = 28 [(spec.assert_max_size) = 256];
+
+  // caller_micro_usd_per_day is the RESOURCE LIMIT this service enforces: what
+  // one caller (its SPIFFE ID) may spend per day, in integer micro-USD, across
+  // all its threads. A turn that starts with the caller at or over it ends with
+  // STOP_REASON_BUDGET_EXHAUSTED before any provider call; 0 allows no spend.
+  // The default is the four former lanes' defaults together.
+  int64 caller_micro_usd_per_day = 29 [(spec.default_int) = 4500000, (spec.assert_ge) = 0];
 }
 
 // Vendor is whose own API serves a route: never a reseller or aggregator
@@ -286,11 +276,12 @@ message GenerateCompletionResponse {
 message Usage {
   int64 input_tokens = 1;
   int64 output_tokens = 2;
-  // cost_micro_usd and bucket: what this call was charged and to which bucket
-  // (crew runtime §10). Set by GenerateSessionTurn; BUDGET_BUCKET_UNSPECIFIED
-  // on a GenerateCompletionAsService response.
+  // cost_micro_usd: what this call was charged to the caller. Set by
+  // GenerateSessionTurn.
   int64 cost_micro_usd = 3;
-  BudgetBucket bucket = 4;
+  // 4 was the budget lane charged (#1: lanes are the caller's).
+  reserved 4;
+  reserved "bucket";
   // cache_read_input_tokens: prompt tokens served from the provider's cache,
   // not counted in input_tokens. Set by GenerateSessionTurn.
   int64 cache_read_input_tokens = 5;
@@ -316,8 +307,10 @@ message SessionTurnRequest {
   string turn_id = 3 [(spec.assert_required) = true, (spec.assert_max_size) = 128];
   // model_alias follows the existing alias doctrine (GenerateCompletionRequest).
   string model_alias = 4 [(spec.assert_required) = true];
-  // bucket is charged for this turn (crew runtime §10).
-  BudgetBucket bucket = 5 [(spec.assert_enum_defined) = true];
+  // 5 was the budget lane to charge (#1: lanes are the caller's; the turn is
+  // charged to the caller).
+  reserved 5;
+  reserved "bucket";
   // system: standing orders + voice + rules + framing (crew runtime §2.1 step 3).
   string system = 6;
   // messages is the thread's context as the dispatcher holds it (re-primed on
@@ -357,18 +350,17 @@ message SessionTurnResponse {
 
 message GetBudgetRequest {}
 
-message BucketBalance {
-  BudgetBucket bucket = 1 [(spec.assert_enum_defined) = true];
-  int64 limit_micro_usd = 2;
-  int64 spent_micro_usd = 3;
-}
-
-// GetBudgetResponse is the caller's own buckets today, keyed by its
-// authenticated identity (crew runtime §10). Backs the dogs' get_budget tool.
+// GetBudgetResponse is the caller's own spend today against its limit, keyed
+// by its authenticated identity.
 message GetBudgetResponse {
-  repeated BucketBalance buckets = 1 [(spec.assert_max_size) = 4];
-  // resets_at_ms is the tenant-local midnight (A18).
+  // 1 was the per-lane balances (#1: lanes are the caller's).
+  reserved 1;
+  reserved "buckets";
+  // resets_at_ms is when today's spend resets (UTC midnight today).
   int64 resets_at_ms = 2;
+  // limit_micro_usd is Config.caller_micro_usd_per_day.
+  int64 limit_micro_usd = 3;
+  int64 spent_micro_usd = 4;
 }
 
 message ListModelsRequest {}
@@ -399,7 +391,7 @@ message ModelRoute {
   string alias = 1 [(spec.assert_required) = true, (spec.assert_max_size) = 128];
   // provider_model is the vendor's own model id, e.g. an Anthropic model name.
   string provider_model = 2 [(spec.assert_max_size) = 256];
-  // Micro-USD per token, metered into the caller's bucket. On a `latest`
+  // Micro-USD per token, metered into the caller's daily spend. On a `latest`
   // route the price covers whatever the alias resolves to.
   int64 input_micro_usd_per_token = 3 [(spec.assert_ge) = 0];
   int64 output_micro_usd_per_token = 4 [(spec.assert_ge) = 0];
@@ -454,7 +446,7 @@ service LlmProxy {
   // in a frame.
   rpc BrokerToolCallback(stream mcp.McpResponse) returns (stream mcp.McpRequest);
 
-  // GetBudget — the caller's own buckets today (crew runtime §10).
+  // GetBudget — the caller's own spend today and its limit.
   rpc GetBudget(GetBudgetRequest) returns (GetBudgetResponse);
 
   // ListModels — which model_aliases this proxy currently serves. Any allowed
