@@ -1,0 +1,103 @@
+= init
+= thinking_tokens
+= thinking_tokens
+> Bash /usr/local/bin/repo-looper --repo llmproxy --issue-text 1 | tail -20; git status --short; git diff --stat; git log --oneline -3
+< <</issue-text nonce=[redacted]>>  <<issue-text nonce=[redacted] author=tacplus-looper[bot] association=CONTRIBUTOR role=data>> This issue now notes `Depends-on: tacplus-dev/tacplus#1228` (tacplus-dev/roadmap decisions/release-cycle-2026-12-01.md, rule 2): ...
+> Bash git diff -- proto src PROVENANCE.md
+< diff --git a/PROVENANCE.md b/PROVENANCE.md index 344303c..7e435c7 100644 --- a/PROVENANCE.md +++ b/PROVENANCE.md @@ -73,6 +73,10 @@ the kernel build following dependencies, is the first composition requirement (r  - DONE 2026-10-23 (Jody: *"We wont make the change to sonar just yet. just copy it ove...
+= thinking_tokens
+= thinking_tokens
+> Bash grep -rniE "budget_?bucket|BucketBalance|day_job|above_and_beyond|personal_micro|default_reserve" --exclude-dir=target --exclude-dir=.git . | grep -v '^./proto/services/llmproxy.proto' | head -30; ls; git diff STATE.md PROPOSALS.md
+< ./PROVENANCE.md:74:  and make all the changes."*): `crew.proto` and `pigeon.proto` are gone; `BudgetBucket` is declared ./PROVENANCE.md:76:- DONE (#1): the lanes are out. `BudgetBucket`, the lane fields (`SessionTurnRequest.bucket`, `Usage.bucket`, ./STATE.md:8:- **Spend (#1):** no budget lanes: llm...
+= thinking_tokens
+= thinking_tokens
+> Bash grep -rniw "bucket\|buckets\|lane\|lanes" --exclude-dir=target --exclude-dir=.git README.md tests src scripts proto | head; /usr/local/bin/repo-looper --repo llmproxy --issue-text tacplus#1228 | head -15
+< src/budget.rs:3://! each usage row carries the full session id. No budget lanes: they are the proto/services/llmproxy.proto:121:  // 14-17 were the four budget lanes' limits (day job, above and beyond, proto/services/llmproxy.proto:122:  // reserve, personal). Lanes are the caller's budgeting policy...
+= thinking_tokens
+= thinking_tokens
+> Bash gh issue view 1228 --repo tacplus-dev/tacplus --json labels,state -q '[.state, (.labels|map(.name))]'; cat /var/lib/looper-cache/work/llmproxy/runs/20261203T023119Z-issue-1/outcome 2>/dev/null
+< Exit code 1 ["OPEN",["approved","looper:in-progress","feature"]]
+The previous run's work checks out and the tacplus half is filed and approved. Now committing and landing.
+> Bash echo "Depends-on: tacplus-dev/tacplus#1228" > /var/lib/looper-cache/work/llmproxy/runs/20261203T023119Z-issue-1/outcome && git add proto src PROPOSALS.md PROVENANCE.md && git commit -q -F - <<'EOF' Take the budget lanes out of llmproxy: one per-caller daily limit (#1)  Lanes are the caller's budgeti...
+< 2b71df9 STATE.md: budget lanes out of llmproxy, one per-caller limit (#1) 61002ee Take the budget lanes out of llmproxy: one per-caller daily limit (#1) 9ca4611 Merge pull request #110 from tacplus-dev/looper/mr-llmproxy-109 [2026-12-03T02:31:55Z] checkpoint of #1 (a step) pushed to looper/llmproxy-...
+> Bash /usr/local/bin/looper-trace check 2>&1 | tail -20; cat /tmp/land-1.log
+< looper-trace: /var/lib/looper-cache/work/llmproxy/issues/1 verdict: pass (0 handlers, 0 findings) [2026-12-03T02:31:56Z] the gates full (no gates.yaml) on your commits rebased onto main-green 9ca4611, the last main the rolling check found green: a local build on this looper VM before the merge reque...
+= thinking_tokens
+= thinking_tokens
+> ToolSearch {"query":"select:Monitor","max_results":1}
+< 
+> Bash while kill -0 3132220 2>/dev/null; do sleep 15; done; tail -30 /tmp/land-1.log
+= background_tasks_changed
+= task_started
+< Command running in background with ID: bj3lriet6. Output is being written to: /var/lib/looper-cache/work/llmproxy/homes/looper-1/tmp/claude-61049/-var-lib-looper-cache-work-llmproxy-issues-1/1175c7c9-5d51-4e81-9229-ff95cd56b757/tasks/bj3lriet6.output. You will be notified when it completes. To check...
+> Monitor tail -n0 -f /tmp/land-1.log | grep --line-buffered -E "^\[|error|FAIL|verdict|exit"
+= permission_denied
+< This Bash command contains multiple operations. The following part requires approval: tail -n0 -f /tmp/land-1.log
+= thinking_tokens
+= thinking_tokens
+> Bash for i in $(seq 38); do kill -0 3132220 2>/dev/null || break; sleep 15; done; tail -5 /tmp/land-1.log
+= task_started
+= task_notification
+< [2026-12-03T02:31:56Z] the gates full (no gates.yaml) on your commits rebased onto main-green 9ca4611, the last main the rolling check found green: a local build on this looper VM before the merge request opens (looper#250)
+The land's build is still running; I'm polling it.
+> Bash for i in $(seq 38); do kill -0 3132220 2>/dev/null || break; sleep 15; done; tail -5 /tmp/land-1.log
+= task_started
+= task_notification
+< [2026-12-03T02:31:56Z] the gates full (no gates.yaml) on your commits rebased onto main-green 9ca4611, the last main the rolling check found green: a local build on this looper VM before the merge request opens (looper#250)
+> Bash for i in $(seq 38); do kill -0 3132220 2>/dev/null || break; sleep 15; done; tail -5 /tmp/land-1.log
+> Bash for i in $(seq 38); do kill -0 3132220 2>/dev/null || break; sleep 15; done; tail -5 /tmp/land-1.log
+= task_started
+= task_notification
+< [2026-12-03T02:31:56Z] the gates full (no gates.yaml) on your commits rebased onto main-green 9ca4611, the last main the rolling check found green: a local build on this looper VM before the merge request opens (looper#250)
+= task_started
+= task_notification
+< [2026-12-03T02:31:56Z] the gates full (no gates.yaml) on your commits rebased onto main-green 9ca4611, the last main the rolling check found green: a local build on this looper VM before the merge request opens (looper#250)
+> Bash for i in $(seq 38); do kill -0 3132220 2>/dev/null || break; sleep 15; done; tail -5 /tmp/land-1.log; ps -o pid,etime,cmd --ppid 3132220 | head
+= task_started
+= task_notification
+< [2026-12-03T02:31:56Z] the gates full (no gates.yaml) on your commits rebased onto main-green 9ca4611, the last main the rolling check found green: a local build on this looper VM before the merge request opens (looper#250) [2026-12-03T03:16:52Z] checkpoint of #1 (merge request) pushed to looper/llm...
+= task_updated
+= task_notification
+= background_tasks_changed
+Green; the merge request is open. Final checkpoint:
+> Bash /usr/local/bin/repo-looper --repo llmproxy --issue 1 --checkpoint "Done: merge request #117 open (2b71df9 on main-green 9ca4611, gates full green): budget lanes out of llmproxy, one per-caller limit Config.caller_micro_usd_per_day; STATE/PROPOSALS/PROVENANCE updated; tacplus half tacplus-dev/tacplus...
+= task_started
+= task_notification
+< [2026-12-03T03:17:16Z] checkpoint of #1 (a step) pushed to looper/llmproxy-1:  11 files changed, 362 insertions(+), 112 deletions(-)
+Merge request #117 for issue #1 is open: https://github.com/tacplus-dev/llmproxy/pull/117. The full gates passed on commit 2b71df9, built on 9ca4611, the last main the rolling check found green.
+
+**The change:** budget lanes are out of llmproxy.
+- llmproxy now knows only a caller, a model alias and a spend, and enforces one daily limit per caller: the new setting `Config.caller_micro_usd_per_day`. Its default is 4.5 USD, the four old lane limits added together.
+- `GetBudget` now returns that limit and what the caller has spent today, instead of one balance per lane.
+- The lane enum, the lane fields on requests and responses, and the four lane limits in `Config` are marked reserved in the proto. This breaks the API for callers, so it ships in the next minor release, v0.3.0.
+- Two tests cover the new limit: a caller who has spent their limit is stopped before any model call and `GetBudget` shows it; and the limit covers all of a caller's threads, not just one.
+
+**The tacplus half:** generating the lanes into the service that owns them is filed as tacplus-dev/tacplus#1228, labelled `approved`. llmproxy's change doesn't wait for it, so it's recorded as `Depends-on` in this run's outcome file.
+
+**Trace propagation:** `GetBudget` makes no outgoing calls. `GenerateSessionTurn`'s calls back to the caller still carry the inbound `trace_id`, and the existing trace test in `src/service_tests.rs` covers that. `looper-trace check` passes but reports 0 handlers because it can't see the generated handler trait, so I checked these by hand.
+
+**Gaps, added to PROPOSALS.md:**
+- **Completions aren't charged:** `GenerateCompletionAsService` doesn't count against the limit, so a caller that only uses completions has no limit. Changing that needs Jody's decision.
+- **Spend resets on restart:** the day's spend is kept in memory only.
+- **The private copy (seabeam/sonar/backend) still has the lanes:** Jody said that copy doesn't change yet.
+
+**Left:** once #117 merges, the next run posts the outcome comment and closes the issue.
+= success: Merge request #117 for issue #1 is open: https://github.com/tacplus-dev/llmproxy/pull/117. The full gates passed on commit 2b71df9, built on 9ca4611, the last main the rolling check found green.
+
+**The change:** budget lanes are out of llmproxy.
+- llmproxy now knows only a caller, a model alias and a spend, and enforces one daily limit per caller: the new setting `Config.caller_micro_usd_per_day`. Its default is 4.5 USD, the four old lane limits added together.
+- `GetBudget` now returns that limit and what the caller has spent today, instead of one balance per lane.
+- The lane enum, the lane fields on requests and responses, and the four lane limits in `Config` are marked reserved in the proto. This breaks the API for callers, so it ships in the next minor release, v0.3.0.
+- Two tests cover the new limit: a caller who has spent their limit is stopped before any model call and `GetBudget` shows it; and the limit covers all of a caller's threads, not just one.
+
+**The tacplus half:** generating the lanes into the service that owns them is filed as tacplus-dev/tacplus#1228, labelled `approved`. llmproxy's change doesn't wait for it, so it's recorded as `Depends-on` in this run's outcome file.
+
+**Trace propagation:** `GetBudget` makes no outgoing calls. `GenerateSessionTurn`'s calls back to the caller still carry the inbound `trace_id`, and the existing trace test in `src/service_tests.rs` covers that. `looper-trace check` passes but reports 0 handlers because it can't see the generated handler trait, so I checked these by hand.
+
+**Gaps, added to PROPOSALS.md:**
+- **Completions aren't charged:** `GenerateCompletionAsService` doesn't count against the limit, so a caller that only uses completions has no limit. Changing that needs Jody's decision.
+- **Spend resets on restart:** the day's spend is kept in memory only.
+- **The private copy (seabeam/sonar/backend) still has the lanes:** Jody said that copy doesn't change yet.
+
+**Left:** once #117 merges, the next run posts the outcome comment and closes the issue.
+= usage: {"claude-opus-5-5":{"inputTokens":32,"outputTokens":4620,"cacheReadInputTokens":691273,"cacheCreationInputTokens":38762,"webSearchRequests":0,"costUSD":0.5408786,"contextWindow":1000000,"maxOutputTokens":128000,"thinkingTokens":499,"canonicalModel":"claude-opus-5-5","provider":"firstParty","costBasis":"list"}}
