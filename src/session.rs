@@ -14,7 +14,7 @@ use llmproxy_model::types::services::llmproxy::llmproxy::{
     SessionTurnRequest, SessionTurnResponse, StopReason, ToolResult as ProtoToolResult,
     ToolUse as ProtoToolUse, Usage as ProtoUsage,
 };
-use llmproxy_model::types::services::llmproxy::llmproxy::{BudgetBucket, Vendor};
+use llmproxy_model::types::services::llmproxy::llmproxy::Vendor;
 
 use crate::anthropic::{
     session_user_id, to_wire_messages, ReplyBlock, TurnReply, WireMessage, WireToolResult,
@@ -57,10 +57,6 @@ impl LlmProxyService {
         req: SessionTurnRequest,
     ) -> Result<SessionTurnResponse, Status> {
         let cfg = self.config();
-        let bucket = BudgetBucket::try_from(req.bucket)
-            .ok()
-            .filter(|b| *b != BudgetBucket::Unspecified)
-            .ok_or_else(|| Status::invalid_argument("bucket is required"))?;
         // No callback stream, no spend: refused before any provider call.
         if !req.tools.is_empty() && self.callbacks.get(&caller).is_none() {
             return Err(Status::failed_precondition(
@@ -103,10 +99,7 @@ impl LlmProxyService {
         let mut wire = to_wire_messages(&req.messages);
         let mut turn = Turn {
             appended: Vec::new(),
-            usage: ProtoUsage {
-                bucket: bucket as i32,
-                ..Default::default()
-            },
+            usage: ProtoUsage::default(),
             provider_model: resolved
                 .as_ref()
                 .map_or(SCRIPTED_MODEL.to_string(), |r| r.provider_model.clone()),
@@ -114,8 +107,8 @@ impl LlmProxyService {
         };
         let mut rounds = 0;
         loop {
-            let spent = self.ledger.lock().unwrap().spent(&caller, bucket);
-            if spent >= Ledger::limit(&cfg, bucket) {
+            let spent = self.ledger.lock().unwrap().spent(&caller);
+            if spent >= Ledger::limit(&cfg) {
                 return Ok(turn.finish(StopReason::BudgetExhausted));
             }
 
@@ -144,7 +137,7 @@ impl LlmProxyService {
                     }
                 },
             };
-            self.charge(&caller, &session_id, bucket, &reply, &mut turn.usage);
+            self.charge(&caller, &session_id, &reply, &mut turn.usage);
 
             wire.push(WireMessage::assistant(&reply.blocks));
             turn.appended.push(assistant_message(&reply.blocks));
@@ -178,7 +171,6 @@ impl LlmProxyService {
         &self,
         caller: &str,
         session_id: &str,
-        bucket: BudgetBucket,
         reply: &TurnReply,
         usage: &mut ProtoUsage,
     ) {
@@ -190,7 +182,6 @@ impl LlmProxyService {
             caller,
             UsageRow {
                 session_id: session_id.to_string(),
-                bucket,
                 input_tokens: reply.input_tokens,
                 output_tokens: reply.output_tokens,
                 cost_micro_usd: reply.cost_micro_usd,
