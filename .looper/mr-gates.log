@@ -1,0 +1,11 @@
+the local build of llmproxy 7f50a9d, the gates full on base 9ca4611, in the build image it pins, on this looper VM: its full log is /var/lib/looper-cache/work/llmproxy/runs/20261203T033610Z-issue-113/builds/20261203T033640Z-36468107.log
+it is waiting for a build slot: all 2 of this looper VM's (LOOPER_VM_BUILDS) are taken: fleet-seatrials#129 3f60617, tenantecho#21 215bdb4
+[2026-12-03T03:46:41Z] waiting for the local build's verdict: running since 10m
+[2026-12-03T03:56:42Z] waiting for the local build's verdict: running since 20m
+[2026-12-03T04:06:41Z] waiting for the local build's verdict: running since 30m
+it took build slot 1 of 2 after 2017s waiting
+verdict: success: the gates full passed
+remote: 
+remote: Create a pull request for 'looper/mr-llmproxy-113' on GitHub by visiting:        
+remote:      https://github.com/tacplus-dev/llmproxy/pull/new/looper/mr-llmproxy-113        
+remote: 
