@@ -22,9 +22,10 @@ use crate::openai::OpenAiClient;
 use crate::routes::{pick_latest, ListingCache, ModelTable};
 use crate::vertex::VertexClient;
 
-/// The vendors whose data terms the README records and whose deployment is set
-/// up (README, Vendors). OpenAI and Google wait on their setup (#14).
-pub const LIVE_VENDORS: &[Vendor] = &[Vendor::Anthropic];
+/// The vendors whose data terms the README records (README, Vendors). OpenAI
+/// and Google joined with Jody's terms (#14, #15); a live vendor still answers
+/// only once its deployment's config names it (otherwise NotConfigured).
+pub const LIVE_VENDORS: &[Vendor] = &[Vendor::Anthropic, Vendor::Openai, Vendor::Google];
 
 /// The vendor's name in errors and logs.
 pub fn vendor_name(vendor: Vendor) -> &'static str {

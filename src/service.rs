@@ -77,7 +77,7 @@ pub struct LlmProxyService {
     // racing a concurrent config push.
     providers: RwLock<Arc<Providers>>,
     config: RwLock<Arc<LlmProxyConfig>>,
-    /// The vendors that may take traffic: LIVE_VENDORS, widened only by tests.
+    /// The vendors that may take traffic: LIVE_VENDORS, changed only by tests.
     live_vendors: Vec<Vendor>,
     /// Where Vertex AI's token comes from (vertex.rs).
     metadata_base: String,
