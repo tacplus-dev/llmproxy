@@ -6,16 +6,11 @@
 # HEALTHCHECK: the operator renders tcpSocket probes on 8443 (grpcProbe8443), which
 # are the health check. Decided by Jody on #64, 2026-11-17; it expires on 2027-05-17.
 #
-# #56: unsafe-libyaml 0.2.11 (RUSTSEC-2024-0449, cargo-deny and osv-scanner, unmaintained, not a vulnerability).
-# Jody's triage on #56 (2026-11-10, 2026-11-28) accepts the chassis' unmaintained crates until 2027-02-10. Of the
-# five, tacplus 2.6.13 and 2.7.2 took out backoff, instant, rustls-pemfile and chrono; unsafe-libyaml is left, through
-# llmproxy's own serde_yaml 0.9 (src/scripted.rs). Moving that to serde-saphyr removes this entry (PROPOSALS.md).
+# #56: Jody's triage (2026-11-10, 2026-11-28) accepted the chassis' unmaintained crates until 2027-02-10. tacplus
+# 2.6.13 and 2.7.2 took out backoff, instant, rustls-pemfile and chrono, and #112 moved src/scripted.rs from
+# serde_yaml 0.9 to serde-saphyr, taking out the last, unsafe-libyaml (RUSTSEC-2024-0449): none is excepted now.
 exceptions:
   - id: DS-0026
     reason: "#64, the Dockerfile has no HEALTHCHECK by design: Kubernetes ignores it, and the operator's tcpSocket probes on 8443 (grpcProbe8443) are the health check"
     decided_by: "jodydadescott (hub on #64, 2026-11-17)"
     expires: 2027-05-17
-  - id: RUSTSEC-2024-0449
-    reason: "#56, unsafe-libyaml 0.2.11 is unmaintained, via the deprecated serde_yaml 0.9 that src/scripted.rs reads the scripted stand-in's files with; the generated chassis left it with tacplus 2.7.2, and moving src/scripted.rs to serde-saphyr removes it"
-    decided_by: "jodydadescott (hub triage on #56, 2026-11-10 and 2026-11-28)"
-    expires: 2027-02-10

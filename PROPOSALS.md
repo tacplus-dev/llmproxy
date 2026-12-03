@@ -25,6 +25,9 @@ the looper then marks it `promoted` or `declined` here with the date.
   On 2026-12-02 (#56, Jody's triage of 2026-11-10 and 2026-11-28) security-exceptions.yaml accepts RUSTSEC-2024-0449
   until 2027-02-10; the others need no exception, being out of Cargo.lock. The serde-saphyr move (keeping the
   scripts' `- text:` / `- tool_use:` form that `singleton_map_recursive` reads today) drops the entry and the crate.
+  On 2026-12-02 (#112) src/scripted.rs moved to `serde-saphyr`, which reads the same form: `serde_yaml` and
+  `unsafe-libyaml` left Cargo.lock and the RUSTSEC-2024-0449 entry left security-exceptions.yaml. None of the five
+  is left; this proposal is done.
 - **ROADMAP.md still names tacplus floor 2.4** (2026-10-29, #11; 2026-11-06, #21; 2026-11-07, #22, where Jody asked for "Now" to name the floor in force): the floor moved to 2.5 (#11)
   and then 2.6, pinned in tacplus.lock (#21; tacplus.yaml, STATE.md), and the current release is v0.1.5, but
   ROADMAP.md's opening line says "Current line v0.1.0; tacplus floor 2.4". ROADMAP.md is Jody's and loopers do not
