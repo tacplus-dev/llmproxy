@@ -81,6 +81,8 @@ the looper then marks it `promoted` or `declined` here with the date.
 - **Tools and session turns on OpenAI and Google** (2026-10-31, #13): those vendors are text in, text out today
   (the panel needs no more); tool use and `GenerateSessionTurn` run on Anthropic routes only. With the
   output-schema field (#2), each vendor's structured-output mode could carry the schema instead of the prompt.
+  Update 2026-12-02 (#2): `output_schema_json` now rides each vendor's structured outputs on
+  `GenerateCompletionAsService`; tools and session turns stay Anthropic's.
 - **Go live on OpenAI and Google** (2026-10-31, #14): promoted to ROADMAP.md. The data terms are in the README
   (2026-11-01); Jody dropped the "no extended prompt caching" control and accepted OpenAI's 24-hour cache, so the
   adapter sends no caching parameter (a test pins it). Left: `openai` and `google` in `LIVE_VENDORS` and one real
@@ -207,5 +209,13 @@ the looper then marks it `promoted` or `declined` here with the date.
   with its tag's latest release) would propose the moves. planning-files.yml still calls
   `tacplus-dev/looper/.github/workflows/planning-files.yml@main`: an in-org reusable workflow that semgrep does not
   flag and that the platform moves for every repository; pinning it is the platform's call (tacplus-dev/looper).
+- **Check a structured answer against its schema, not only that it is JSON** (2026-12-02, #2): llmproxy trusts each
+  vendor's structured outputs for the schema and checks only that the answer is JSON and was not cut short or
+  refused. A JSON Schema validator (the `jsonschema` crate, say) would catch a vendor that accepts a schema keyword
+  it does not enforce (Anthropic and OpenAI's strict mode document unsupported keywords), returning UNAVAILABLE as
+  for any invalid answer. It is a new dependency, so its own change, with its cost per call measured.
+- **`output_schema_json` on `GenerateSessionTurn`** (2026-12-02, #2): only `GenerateCompletionAsService` takes a
+  schema; a session turn's final answer could take one too (Anthropic's `output_config.format` works beside tools),
+  if a session caller needs a structured last word.
 
 ## Promoted / declined

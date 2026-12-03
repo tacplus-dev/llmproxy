@@ -25,7 +25,7 @@ use llmproxy_model::types::services::llmproxy::llmproxy::{
 };
 
 use crate::federation::Federation;
-use crate::providers::{looks_preview, ListedModel, ProviderError};
+use crate::providers::{looks_preview, output_schema, structured_stop, ListedModel, ProviderError};
 
 pub const ANTHROPIC_API_BASE: &str = "https://api.anthropic.com";
 const ANTHROPIC_VERSION: &str = "2023-06-01";
@@ -298,7 +298,12 @@ impl AnthropicClient {
         req: &GenerateCompletionRequest,
     ) -> Result<GenerateCompletionResponse, ProviderError> {
         let body = build_request_body(model, req)?;
-        parse_response(&self.post_messages(&body).await?)
+        let reply = self.post_messages(&body).await?;
+        if body.get("output_config").is_some() {
+            let stop_reason = reply.get("stop_reason").and_then(|v| v.as_str());
+            structured_stop(Vendor::Anthropic, stop_reason, &["end_turn", "tool_use"])?;
+        }
+        parse_response(&reply)
     }
 }
 
@@ -368,6 +373,8 @@ fn build_request_body(
         messages: Vec<WireMessage>,
         #[serde(skip_serializing_if = "Vec::is_empty")]
         tools: Vec<WireToolSpec>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        output_config: Option<serde_json::Value>,
     }
 
     let messages = req
@@ -385,6 +392,9 @@ fn build_request_body(
         system: &req.system,
         messages,
         tools: to_wire_tools(&req.tools)?,
+        // Structured outputs (#2): Anthropic constrains the text answer to the schema.
+        output_config: output_schema(req)?
+            .map(|schema| serde_json::json!({"format": {"type": "json_schema", "schema": schema}})),
     })
     .expect("Request serializes: every field type has a Serialize impl"))
 }
@@ -660,6 +670,34 @@ mod tests {
         assert_eq!(body["messages"][0]["content"][0]["id"], "toolu_1");
         assert_eq!(body["messages"][1]["content"][0]["type"], "tool_result");
         assert_eq!(body["messages"][1]["content"][0]["tool_use_id"], "toolu_1");
+    }
+
+    #[test]
+    fn an_output_schema_is_sent_as_output_config_format() {
+        let schema = json!({"type": "object", "properties": {"answer": {"type": "string"}}, "required": ["answer"]});
+        let req = GenerateCompletionRequest {
+            messages: vec![text_message(ProtoRole::User as i32, "hello")],
+            output_schema_json: schema.to_string(),
+            ..Default::default()
+        };
+        let body = build_request_body("claude-sonnet-4-5", &req).unwrap();
+        assert_eq!(body["output_config"], json!({"format": {"type": "json_schema", "schema": schema}}));
+
+        let plain = GenerateCompletionRequest { output_schema_json: String::new(), ..req };
+        assert!(build_request_body("claude-sonnet-4-5", &plain).unwrap().get("output_config").is_none());
+    }
+
+    #[test]
+    fn an_output_schema_that_is_not_a_json_object_is_refused() {
+        for bad in ["{not json", "[]", "\"object\""] {
+            let req = GenerateCompletionRequest {
+                messages: vec![text_message(ProtoRole::User as i32, "hello")],
+                output_schema_json: bad.to_string(),
+                ..Default::default()
+            };
+            let err = build_request_body("claude-sonnet-4-5", &req).unwrap_err();
+            assert!(matches!(err, ProviderError::InvalidRequest(_)), "{bad}: {err:?}");
+        }
     }
 
     #[test]

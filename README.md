@@ -63,6 +63,15 @@ what each alias resolves to now, so a caller can record the model and tell when 
 price covers whatever it resolves to. OpenAI and Google routes are text in, text out (no tools); `GenerateSessionTurn`
 runs on Anthropic routes only.
 
+**Structured output (#2).** A `GenerateCompletionRequest` with `output_schema_json` (a JSON Schema object) gets an
+answer that is the JSON document matching it, on every vendor: the schema rides each vendor's own structured-outputs
+feature (Anthropic `output_config.format`, OpenAI `response_format` `json_schema` with `strict`, Vertex AI
+`responseJsonSchema`), which constrains the model to it; a schema the vendor does not accept is its API error. A schema
+that is not a JSON object is INVALID_ARGUMENT, before anything is sent. An answer that is not valid JSON, or that the
+vendor cut short or refused (Anthropic's `max_tokens` or `refusal`, OpenAI's `length` or a refusal, Gemini's anything
+but `STOP`), is UNAVAILABLE: retryable, as the model may well answer on the next try. llmproxy checks the answer is
+JSON and trusts the vendor for the schema itself.
+
 A tacplus service: Rust, generated model in `target/generated-sources`.
 
 ## Building

@@ -16,7 +16,9 @@ use llmproxy_model::types::services::llmproxy::llmproxy::{
 };
 
 use crate::federation::{read_issued, Exchange, Federation, Issued};
-use crate::providers::{looks_preview, send_json, text_only, ListedModel, ProviderError};
+use crate::providers::{
+    looks_preview, output_schema, send_json, structured_stop, text_only, ListedModel, ProviderError,
+};
 
 /// The metadata server; `GCE_METADATA_HOST` moves it, as in Google's own clients.
 pub const METADATA_BASE: &str = "http://metadata.google.internal";
@@ -135,7 +137,12 @@ impl VertexClient {
         );
         let body = build_request_body(req)?;
         // trace: unrelated: leaves the fleet; vendor APIs carry no trace_id (README, Vendors)
-        parse_response(&self.send(self.http.post(url).json(&body)).await?)
+        let reply = self.send(self.http.post(url).json(&body)).await?;
+        if body["generationConfig"].get("responseJsonSchema").is_some() {
+            let finish_reason = reply["candidates"][0]["finishReason"].as_str();
+            structured_stop(Vendor::Google, finish_reason, &["STOP"])?;
+        }
+        parse_response(&reply)
     }
 }
 
@@ -155,6 +162,10 @@ fn build_request_body(req: &GenerateCompletionRequest) -> Result<serde_json::Val
     #[serde(rename_all = "camelCase")]
     struct GenerationConfig {
         max_output_tokens: i32,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        response_mime_type: Option<&'static str>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        response_json_schema: Option<serde_json::Value>,
     }
     #[derive(Serialize)]
     #[serde(rename_all = "camelCase")]
@@ -176,11 +187,15 @@ fn build_request_body(req: &GenerateCompletionRequest) -> Result<serde_json::Val
         role: None,
         parts: vec![Part { text: req.system.clone() }],
     });
+    // Structured outputs (#2): Gemini constrains a JSON answer to the schema.
+    let schema = output_schema(req)?;
     Ok(serde_json::to_value(Request {
         contents,
         system_instruction,
         generation_config: GenerationConfig {
             max_output_tokens: crate::anthropic::output_budget(req.max_tokens),
+            response_mime_type: schema.is_some().then_some("application/json"),
+            response_json_schema: schema,
         },
     })
     .expect("Request serializes: every field type has a Serialize impl"))
@@ -288,6 +303,20 @@ mod tests {
                 "systemInstruction": {"parts": [{"text": "be brief"}]},
                 "generationConfig": {"maxOutputTokens": 100},
             })
+        );
+    }
+
+    #[test]
+    fn an_output_schema_is_a_json_response_with_its_json_schema() {
+        let schema = json!({"type": "object", "properties": {"answer": {"type": "string"}}});
+        let req = GenerateCompletionRequest {
+            messages: vec![text(ProtoRole::User, "hi")],
+            output_schema_json: schema.to_string(),
+            ..Default::default()
+        };
+        assert_eq!(
+            build_request_body(&req).unwrap()["generationConfig"],
+            json!({"maxOutputTokens": 4096, "responseMimeType": "application/json", "responseJsonSchema": schema})
         );
     }
 

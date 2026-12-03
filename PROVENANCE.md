@@ -75,5 +75,6 @@ the kernel build following dependencies, is the first composition requirement (r
   locally with the same values (wire-compatible). Issue #1 still stands for moving the lanes out.
 - `auth_services` names Scotty's services. A fleet-neutral allow-list, or configuration, is needed
   before another fleet can use this.
-- `GenerateCompletionRequest` has no output-schema field; doppelganger needs schema-constrained
-  answers. First feature issue.
+- DONE 2026-12-02 (#2): `GenerateCompletionRequest.output_schema_json` (field 6), enforced by each vendor's
+  structured outputs, for doppelganger's schema-constrained answers. A divergence until the private copy has the
+  same field.

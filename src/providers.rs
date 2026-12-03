@@ -13,8 +13,8 @@
 use std::time::Duration;
 
 use llmproxy_model::types::services::llmproxy::llmproxy::{
-    content_block::Block, GenerateCompletionRequest, GenerateCompletionResponse, ModelAlias, Role as ProtoRole,
-    Vendor,
+    content_block::Block, generate_completion_response::Result as GenResult, GenerateCompletionRequest,
+    GenerateCompletionResponse, ModelAlias, Role as ProtoRole, Vendor,
 };
 
 use crate::anthropic::AnthropicClient;
@@ -52,6 +52,12 @@ pub enum ProviderError {
     Unsupported(String),
     /// A `latest` route whose pattern matches nothing in the vendor's listing.
     NoLatestMatch(String),
+    /// The caller's request is malformed (an output_schema_json that is not a
+    /// JSON object).
+    InvalidRequest(String),
+    /// The answer to a request with an output_schema_json is not the JSON it
+    /// asked for (#2): cut short, refused, or not JSON. Retryable.
+    InvalidOutput(Vendor, String),
 }
 
 impl std::fmt::Display for ProviderError {
@@ -76,6 +82,12 @@ impl std::fmt::Display for ProviderError {
             }
             ProviderError::Unsupported(s) => write!(f, "{s}"),
             ProviderError::NoLatestMatch(s) => write!(f, "{s}"),
+            ProviderError::InvalidRequest(s) => write!(f, "{s}"),
+            ProviderError::InvalidOutput(v, s) => write!(
+                f,
+                "{} answer does not match output_schema_json: {s}",
+                vendor_name(*v)
+            ),
         }
     }
 }
@@ -142,6 +154,31 @@ pub fn text_only(vendor: Vendor, req: &GenerateCompletionRequest) -> Result<Vec<
             })
         })
         .collect()
+}
+
+/// The request's output_schema_json, parsed (#2): `None` when unset, and
+/// refused unless it is a JSON object, before anything is sent.
+pub fn output_schema(req: &GenerateCompletionRequest) -> Result<Option<serde_json::Value>, ProviderError> {
+    if req.output_schema_json.is_empty() {
+        return Ok(None);
+    }
+    match serde_json::from_str(&req.output_schema_json) {
+        Ok(schema @ serde_json::Value::Object(_)) => Ok(Some(schema)),
+        Ok(_) => Err(ProviderError::InvalidRequest("output_schema_json must be a JSON object".to_string())),
+        Err(e) => Err(ProviderError::InvalidRequest(format!("output_schema_json is not valid JSON: {e}"))),
+    }
+}
+
+/// A structured answer the vendor stopped for any reason but `done`: cut
+/// short by the output budget or refused, it need not match the schema.
+pub fn structured_stop(vendor: Vendor, reason: Option<&str>, done: &[&str]) -> Result<(), ProviderError> {
+    match reason {
+        Some(reason) if done.contains(&reason) => Ok(()),
+        reason => Err(ProviderError::InvalidOutput(
+            vendor,
+            format!("the reply stopped with {}", reason.unwrap_or("<none>")),
+        )),
+    }
 }
 
 /// What an alias means for one call.
@@ -234,7 +271,10 @@ impl Providers {
 
     /// One completion, on whichever vendor the alias resolves to; the response
     /// says which model answered.
+    /// With an output_schema_json the vendor enforces the schema, and a text
+    /// answer that is not JSON is [`ProviderError::InvalidOutput`] (#2).
     pub async fn complete(&self, req: &GenerateCompletionRequest) -> Result<GenerateCompletionResponse, ProviderError> {
+        let structured = output_schema(req)?.is_some();
         let resolved = self.resolve(&req.model_alias).await?;
         let model = resolved.provider_model.as_str();
         let mut resp = match resolved.vendor {
@@ -242,6 +282,10 @@ impl Providers {
             Vendor::Google => self.vertex()?.complete(model, req).await?,
             _ => self.anthropic.generate_completion(model, req).await?,
         };
+        if let (true, Some(GenResult::Text(text))) = (structured, &resp.result) {
+            serde_json::from_str::<serde_json::Value>(text)
+                .map_err(|e| ProviderError::InvalidOutput(resolved.vendor, format!("not JSON: {e}")))?;
+        }
         resp.provider_model = resolved.provider_model;
         resp.vendor = resolved.vendor as i32;
         Ok(resp)

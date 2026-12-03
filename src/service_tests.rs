@@ -10,8 +10,8 @@
 //!
 //! Covers backlog §1.8 items 1–3 (A29), the service-level half of §4.6
 //! item 1 (D22: the federated token on the wire, UNAVAILABLE when it fails),
-//! and #13's vendors: OpenAI and Google beside Anthropic, `latest` aliases and
-//! the resolved model on every response.
+//! #13's vendors: OpenAI and Google beside Anthropic, `latest` aliases and
+//! the resolved model on every response, and #2's output_schema_json.
 
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
@@ -1237,4 +1237,91 @@ async fn a_scripted_completion_says_it_was_the_stand_in() {
         .into_inner();
     assert_eq!(resp.provider_model, "harness-scripted");
     assert_eq!(resp.vendor, Vendor::Unspecified as i32);
+}
+
+// ---------------------------------------------------------------------------
+// #2: output_schema_json, enforced by each vendor's structured outputs, an
+// answer that does not match it retryable
+// ---------------------------------------------------------------------------
+
+const ANSWER: &str = r#"{"answer":"4"}"#;
+
+fn answer_schema() -> serde_json::Value {
+    serde_json::json!({
+        "type": "object",
+        "properties": {"answer": {"type": "string"}},
+        "required": ["answer"],
+        "additionalProperties": false,
+    })
+}
+
+fn structured(alias: &str) -> GenerateCompletionRequest {
+    GenerateCompletionRequest { output_schema_json: answer_schema().to_string(), ..ask(alias) }
+}
+
+#[tokio::test]
+async fn an_output_schema_reaches_each_vendors_structured_outputs_and_the_answer_is_its_json() {
+    let h = Harness::start_vendors(vec![openai_latest(), gemini_latest()]).await;
+    *h.vendor.openai_models.lock().unwrap() = vec!["gpt-5"];
+    *h.vendor.google_models.lock().unwrap() = vec![("gemini-2.5-pro", "GA")];
+    *h.anthropic.reply.lock().unwrap() = Some((ANSWER, "end_turn"));
+    *h.vendor.reply.lock().unwrap() = Some((ANSWER, "stop"));
+
+    for alias in ["claude-sonnet", "openai-latest", "gemini-latest"] {
+        let resp = h.complete(structured(alias)).await.unwrap_or_else(|e| panic!("{alias}: {e}"));
+        assert_eq!(text_of(&resp), ANSWER, "{alias}");
+    }
+    assert_eq!(h.anthropic.bodies()[0]["output_config"]["format"]["schema"], answer_schema());
+    let openai = &h.vendor.to("/v1/chat/completions")[0].body;
+    assert_eq!(openai["response_format"]["json_schema"]["schema"], answer_schema());
+    assert_eq!(openai["response_format"]["json_schema"]["strict"], true);
+    let google = &h.vendor.to(":generateContent")[0].body;
+    assert_eq!(google["generationConfig"]["responseJsonSchema"], answer_schema());
+}
+
+#[tokio::test]
+async fn a_structured_answer_that_is_not_json_is_unavailable() {
+    let h = Harness::start().await;
+    *h.anthropic.reply.lock().unwrap() = Some(("The answer is 4.", "end_turn"));
+    let err = h.complete(structured("claude-sonnet")).await.unwrap_err();
+    assert_eq!(err.code(), tonic::Code::Unavailable);
+    assert!(err.message().contains("does not match output_schema_json"), "{}", err.message());
+
+    // Without a schema the same text is an answer like any other.
+    let resp = h.complete(ask("claude-sonnet")).await.expect("completion succeeds");
+    assert_eq!(text_of(&resp), "The answer is 4.");
+}
+
+#[tokio::test]
+async fn a_structured_answer_cut_short_is_unavailable_on_every_vendor() {
+    let h = Harness::start_vendors(vec![openai_latest(), gemini_latest()]).await;
+    *h.vendor.openai_models.lock().unwrap() = vec!["gpt-5"];
+    *h.vendor.google_models.lock().unwrap() = vec![("gemini-2.5-pro", "GA")];
+    // Valid JSON, but the vendor says it stopped for the output budget.
+    *h.anthropic.reply.lock().unwrap() = Some(("{}", "max_tokens"));
+    let err = h.complete(structured("claude-sonnet")).await.unwrap_err();
+    assert_eq!(err.code(), tonic::Code::Unavailable, "{}", err.message());
+    assert!(err.message().contains("max_tokens"), "{}", err.message());
+
+    *h.vendor.reply.lock().unwrap() = Some(("{}", "length"));
+    let err = h.complete(structured("openai-latest")).await.unwrap_err();
+    assert_eq!(err.code(), tonic::Code::Unavailable, "{}", err.message());
+
+    *h.vendor.reply.lock().unwrap() = Some(("{}", "max_tokens"));
+    let err = h.complete(structured("gemini-latest")).await.unwrap_err();
+    assert_eq!(err.code(), tonic::Code::Unavailable, "{}", err.message());
+    assert!(err.message().contains("MAX_TOKENS"), "{}", err.message());
+}
+
+#[tokio::test]
+async fn an_output_schema_that_is_not_a_json_object_is_invalid_argument_before_any_call() {
+    let h = Harness::start_vendors(vec![openai_latest()]).await;
+    *h.vendor.openai_models.lock().unwrap() = vec!["gpt-5"];
+    for alias in ["claude-sonnet", "openai-latest"] {
+        let req = GenerateCompletionRequest { output_schema_json: "[1, 2]".to_string(), ..ask(alias) };
+        let err = h.complete(req).await.unwrap_err();
+        assert_eq!(err.code(), tonic::Code::InvalidArgument, "{alias}: {}", err.message());
+    }
+    assert!(h.anthropic.bodies().is_empty());
+    assert!(h.vendor.seen().is_empty(), "not even the listing");
 }

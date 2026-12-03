@@ -108,12 +108,14 @@ impl MockTokenEndpoint {
 /// The Messages API. When tools are offered it asks for `post_room` until the
 /// last message carries a tool_result, then ends the turn with text. Usage is
 /// 10 in / 5 out.
-/// `/v1/models` lists `models` (ids), counting the listings.
+/// `/v1/models` lists `models` (ids), counting the listings. `reply`, when
+/// set, is every answer's text and stop_reason instead.
 #[derive(Default)]
 pub struct MockAnthropic {
     pub requests: Mutex<Vec<(HeaderMap, Value)>>,
     pub models: Mutex<Vec<&'static str>>,
     pub listings: AtomicU64,
+    pub reply: Mutex<Option<(&'static str, &'static str)>>,
 }
 
 impl MockAnthropic {
@@ -150,17 +152,22 @@ impl MockAnthropic {
             requests.push((headers, body));
             requests.len()
         };
-        let content = if answered {
-            json!([{"type": "text", "text": "done"}])
+        let (content, stop_reason) = if let Some((text, stop_reason)) = *mock.reply.lock().unwrap() {
+            (json!([{"type": "text", "text": text}]), stop_reason)
+        } else if answered {
+            (json!([{"type": "text", "text": "done"}]), "end_turn")
         } else {
-            json!([{"type": "tool_use", "id": format!("toolu_{n}"), "name": "post_room", "input": {"text": "on it"}}])
+            (
+                json!([{"type": "tool_use", "id": format!("toolu_{n}"), "name": "post_room", "input": {"text": "on it"}}]),
+                "tool_use",
+            )
         };
         Json(json!({
             "id": format!("msg_{n}"),
             "type": "message",
             "role": "assistant",
             "content": content,
-            "stop_reason": if answered { "end_turn" } else { "tool_use" },
+            "stop_reason": stop_reason,
             "usage": {"input_tokens": 10, "output_tokens": 5},
         }))
     }
@@ -179,12 +186,15 @@ pub struct Seen {
 /// Chat Completions; the metadata server's token, Vertex AI's publisher model
 /// listing and `generateContent`. Each answers with text naming the model it
 /// was asked for; `openai_models` and `google_models` are the listings.
+/// `reply`, when set, is every answer's text and finish reason instead (the
+/// reason in OpenAI's spelling; Google's is its upper case).
 #[derive(Default)]
 pub struct MockVendor {
     pub seen: Mutex<Vec<Seen>>,
     pub openai_models: Mutex<Vec<&'static str>>,
     /// (id, launch stage)
     pub google_models: Mutex<Vec<(&'static str, &'static str)>>,
+    pub reply: Mutex<Option<(&'static str, &'static str)>>,
 }
 
 impl MockVendor {
@@ -211,6 +221,7 @@ impl MockVendor {
         let body: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
         let path = uri.path().to_string();
         mock.seen.lock().unwrap().push(Seen { method, path: path.clone(), headers, body: body.clone() });
+        let reply = *mock.reply.lock().unwrap();
         let reply = if path == "/oauth/token" {
             json!({"access_token": "oai-tok", "issued_token_type": "urn:ietf:params:oauth:token-type:access_token", "token_type": "Bearer", "expires_in": 3600})
         } else if path.starts_with("/computeMetadata/") {
@@ -228,14 +239,22 @@ impl MockVendor {
                 .collect();
             json!({"publisherModels": models})
         } else if path == "/v1/chat/completions" {
+            let (text, finish_reason) = match reply {
+                Some((text, reason)) => (text.to_string(), reason),
+                None => (format!("{} says hi", body["model"].as_str().unwrap_or_default()), "stop"),
+            };
             json!({
                 "model": body["model"],
-                "choices": [{"index": 0, "message": {"role": "assistant", "content": format!("{} says hi", body["model"].as_str().unwrap_or_default())}, "finish_reason": "stop"}],
+                "choices": [{"index": 0, "message": {"role": "assistant", "content": text}, "finish_reason": finish_reason}],
                 "usage": {"prompt_tokens": 10, "completion_tokens": 5},
             })
         } else if let Some(model) = path.strip_suffix(":generateContent").and_then(|p| p.rsplit('/').next()) {
+            let (text, finish_reason) = match reply {
+                Some((text, reason)) => (text.to_string(), reason.to_uppercase()),
+                None => (format!("{model} says hi"), "STOP".to_string()),
+            };
             json!({
-                "candidates": [{"content": {"role": "model", "parts": [{"text": format!("{model} says hi")}]}, "finishReason": "STOP"}],
+                "candidates": [{"content": {"role": "model", "parts": [{"text": text}]}, "finishReason": finish_reason}],
                 "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 5},
             })
         } else {

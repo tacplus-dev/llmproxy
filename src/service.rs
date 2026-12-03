@@ -47,7 +47,10 @@ pub(crate) fn to_status(e: ProviderError) -> Status {
         ProviderError::UnexpectedResponseShape(_, s) if s.contains("input_schema_json") => {
             Status::invalid_argument(s)
         }
-        ProviderError::Unsupported(s) => Status::invalid_argument(s),
+        ProviderError::Unsupported(s) | ProviderError::InvalidRequest(s) => Status::invalid_argument(s),
+        // The model's answer, not the request: another try can match the
+        // schema (#2), so it is retryable like an unreachable vendor.
+        e @ ProviderError::InvalidOutput(..) => Status::unavailable(e.to_string()),
         ProviderError::Request(v, e) => Status::unavailable(format!("{} unreachable: {e}", vendor_name(v))),
         ProviderError::Api { vendor, status, body } => {
             // Never echo the REQUEST back (it could carry a caller's tool
