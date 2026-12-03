@@ -1135,11 +1135,31 @@ async fn a_listing_is_fetched_once_per_ttl_and_list_models_shows_latest_moving()
 }
 
 #[tokio::test]
-async fn a_vendor_whose_data_terms_are_not_recorded_gets_no_traffic() {
-    // LIVE_VENDORS as shipped: Anthropic only, until the README records the others' terms.
+async fn openai_and_google_are_live_as_shipped() {
+    // LIVE_VENDORS as shipped: the README records all three vendors' data terms (#14, #15).
     let h = Harness::start_with(
         |c| c.models.extend([openai_latest(), gemini_latest()]),
         Some(Arc::new(MockAssertions::default())),
+    )
+    .await;
+    *h.vendor.openai_models.lock().unwrap() = vec!["gpt-5"];
+    *h.vendor.google_models.lock().unwrap() = vec![("gemini-2.5-pro", "GA")];
+
+    let resp = h.complete(ask("openai-latest")).await.expect("OpenAI is live");
+    assert_eq!((resp.provider_model.as_str(), resp.vendor), ("gpt-5", Vendor::Openai as i32));
+    let resp = h.complete(ask("gemini-latest")).await.expect("Google is live");
+    assert_eq!((resp.provider_model.as_str(), resp.vendor), ("gemini-2.5-pro", Vendor::Google as i32));
+    assert_eq!(h.complete(ask("claude-sonnet")).await.expect("Anthropic is live").vendor, Vendor::Anthropic as i32);
+}
+
+#[tokio::test]
+async fn a_vendor_whose_data_terms_are_not_recorded_gets_no_traffic() {
+    // A vendor left out of the live list (as OpenAI and Google were until #15).
+    let h = Harness::start_full(
+        |c| c.models.extend([openai_latest(), gemini_latest()]),
+        Some(Arc::new(MockAssertions::default())),
+        None,
+        vec![Vendor::Anthropic],
     )
     .await;
     *h.vendor.openai_models.lock().unwrap() = vec!["gpt-5"];
