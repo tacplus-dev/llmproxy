@@ -68,7 +68,10 @@ COPY scripts /usr/share/llmproxy/scripts
 
 ARG TARGETARCH
 COPY --from=launcher /launcher-${TARGETARCH} /usr/local/bin/launcher
-ENV LAUNCH_CMD="llmproxy" HEALTH_PORT=8443
+# The launcher's probe is plaintext without HEALTH_CA (launcher v0.1.0, tacplus-dev/launcher#7), so it probes the
+# chassis's plaintext health_probe_port, 8444, never the TLS port 8443: there it fails every probe and kills
+# llmproxy after HEALTH_TIMEOUT (#113). tests/image.rs holds it to the generated chassis's default.
+ENV LAUNCH_CMD="llmproxy" HEALTH_PORT=8444
 USER 65532:65532
 ENTRYPOINT ["launcher"]
 
