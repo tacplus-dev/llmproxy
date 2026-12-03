@@ -83,9 +83,9 @@ the looper then marks it `promoted` or `declined` here with the date.
   output-schema field (#2), each vendor's structured-output mode could carry the schema instead of the prompt.
 - **Go live on OpenAI and Google** (2026-10-31, #14): promoted to ROADMAP.md. The data terms are in the README
   (2026-11-01); Jody dropped the "no extended prompt caching" control and accepted OpenAI's 24-hour cache, so the
-  adapter sends no caching parameter (a test pins it). Left: `openai` and `google` in `LIVE_VENDORS` and one real
-  panel call per vendor, once Vertex AI is on for jody1-328023 and OpenAI's identity provider trusts a public kernel
-  issuer (tacplus-dev/fleet-seatrials#4).
+  adapter sends no caching parameter (a test pins it). Both joined `LIVE_VENDORS` with #15 (2026-12-02). Left: one
+  real panel call per vendor through seatrials, once its Config names their ids and routes and the OpenAI identity
+  provider and Vertex AI binding exist (tacplus-dev/fleet-seatrials#129).
 - **`looper-trace check` sees no handlers in llmproxy** (2026-11-03, #19): it reports `pass (0 handlers, 0
   findings)` here, so the vendor, listing and credential calls' `// trace: unrelated:` markers (#19) and the
   `tools/call` frames (#18) are checked only by reading the code. The tool is tacplus-dev/looper's: it should read the
