@@ -33,8 +33,8 @@ const MARKER_CLOSE: &str = "]]";
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ScriptFile {
-    // `- text: ...` / `- tool_use: {...}` rather than YAML `!tags`.
-    #[serde(with = "serde_yaml::with::singleton_map_recursive")]
+    // `- text: ...` / `- tool_use: {...}` rather than YAML `!tags`: serde-saphyr
+    // reads an externally tagged enum from a single-key map.
     turns: Vec<ScriptTurn>,
 }
 
@@ -104,7 +104,7 @@ impl Script {
             }
             Err(e) => return Err(Status::internal(format!("script {name}: {e}"))),
         };
-        let file: ScriptFile = serde_yaml::from_str(&source)
+        let file: ScriptFile = serde_saphyr::from_str(&source)
             .map_err(|e| Status::internal(format!("script {name} does not parse: {e}")))?;
         Ok(Some(Script {
             name,
@@ -324,7 +324,7 @@ mod tests {
 
     fn script(yaml: &str, messages: &[ProtoMessage]) -> Script {
         let (at, name, marker) = find_marker(messages).expect("a marker");
-        let file: ScriptFile = serde_yaml::from_str(yaml).unwrap();
+        let file: ScriptFile = serde_saphyr::from_str(yaml).unwrap();
         Script {
             name,
             turns: file.turns,
@@ -432,6 +432,29 @@ turns:
             .expect("an error")
             .message()
             .contains("has 1 turns"));
+    }
+
+    #[test]
+    fn a_turn_is_a_single_key_map_naming_its_kind() {
+        let file: ScriptFile = serde_saphyr::from_str(
+            "turns:\n  - tool_use: {name: n, input: {a: [1, \"b\"], c: null}}\n  - text: done\n",
+        )
+        .unwrap();
+        match &file.turns[..] {
+            [ScriptTurn::ToolUse { name, input }, ScriptTurn::Text(text)] => {
+                assert_eq!(name, "n");
+                assert_eq!(input, &serde_json::json!({"a": [1, "b"], "c": null}));
+                assert_eq!(text, "done");
+            }
+            _ => panic!("tool_use then text"),
+        }
+        for bad in [
+            "turns:\n  - reply: x\n",
+            "turns:\n  - {text: x, tool_use: {name: n, input: {}}}\n",
+            "turns:\n  - tool_use: {name: n, input: {}, extra: 1}\n",
+        ] {
+            assert!(serde_saphyr::from_str::<ScriptFile>(bad).is_err(), "{bad}");
+        }
     }
 
     #[test]
