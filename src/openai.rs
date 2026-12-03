@@ -19,7 +19,9 @@ use llmproxy_model::types::services::llmproxy::llmproxy::{
 };
 
 use crate::federation::{post_token_request, AssertionSource, Exchange, Federation, Issued};
-use crate::providers::{looks_preview, send_json, text_only, ListedModel, ProviderError};
+use crate::providers::{
+    looks_preview, output_schema, send_json, structured_stop, text_only, ListedModel, ProviderError,
+};
 
 pub const OPENAI_API_BASE: &str = "https://api.openai.com";
 pub const OPENAI_TOKEN_URL: &str = "https://auth.openai.com/oauth/token";
@@ -149,6 +151,9 @@ impl OpenAiClient {
         let reply = self
             .send(self.http.post(format!("{}/v1/chat/completions", self.base_url)).json(&body))
             .await?;
+        if body.get("response_format").is_some() {
+            check_structured(&reply)?;
+        }
         parse_response(&reply)
     }
 }
@@ -169,6 +174,8 @@ fn build_request_body(model: &str, req: &GenerateCompletionRequest) -> Result<se
         model: &'a str,
         messages: Vec<Message>,
         max_completion_tokens: i32,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        response_format: Option<serde_json::Value>,
     }
 
     let system = (!req.system.is_empty()).then(|| Message { role: "system", content: req.system.clone() });
@@ -180,8 +187,22 @@ fn build_request_body(model: &str, req: &GenerateCompletionRequest) -> Result<se
         model,
         messages: system.into_iter().chain(turns).collect(),
         max_completion_tokens: crate::anthropic::output_budget(req.max_tokens),
+        // Structured outputs (#2): strict, so OpenAI constrains the answer to the schema.
+        response_format: output_schema(req)?.map(|schema| {
+            serde_json::json!({"type": "json_schema", "json_schema": {"name": "output", "strict": true, "schema": schema}})
+        }),
     })
     .expect("Request serializes: every field type has a Serialize impl"))
+}
+
+/// A structured answer is the first choice's, finished with `stop`: a refusal
+/// (`message.refusal`) or a reply cut short (`length`) is not the schema's.
+fn check_structured(body: &serde_json::Value) -> Result<(), ProviderError> {
+    let choice = &body["choices"][0];
+    if let Some(refusal) = choice["message"]["refusal"].as_str() {
+        return Err(ProviderError::InvalidOutput(Vendor::Openai, format!("the model refused: {refusal}")));
+    }
+    structured_stop(Vendor::Openai, choice["finish_reason"].as_str(), &["stop"])
 }
 
 fn parse_response(body: &serde_json::Value) -> Result<GenerateCompletionResponse, ProviderError> {
@@ -280,6 +301,34 @@ mod tests {
             let keys: Vec<&String> = body.as_object().unwrap().keys().collect();
             assert!(keys.iter().all(|k| !k.starts_with("prompt_cache")), "{model}: {keys:?}");
         }
+    }
+
+    #[test]
+    fn an_output_schema_is_a_strict_json_schema_response_format() {
+        let schema = json!({"type": "object", "properties": {"answer": {"type": "string"}}, "required": ["answer"], "additionalProperties": false});
+        let req = GenerateCompletionRequest {
+            messages: vec![text(ProtoRole::User, "hi")],
+            output_schema_json: schema.to_string(),
+            ..Default::default()
+        };
+        let body = build_request_body("gpt-5.1", &req).unwrap();
+        assert_eq!(
+            body["response_format"],
+            json!({"type": "json_schema", "json_schema": {"name": "output", "strict": true, "schema": schema}})
+        );
+        let plain = GenerateCompletionRequest { output_schema_json: String::new(), ..req };
+        assert!(build_request_body("gpt-5.1", &plain).unwrap().get("response_format").is_none());
+    }
+
+    #[test]
+    fn a_structured_answer_cut_short_or_refused_is_invalid_output() {
+        let ok = json!({"choices": [{"message": {"content": "{}"}, "finish_reason": "stop"}]});
+        assert!(check_structured(&ok).is_ok());
+        let cut = json!({"choices": [{"message": {"content": "{\"a"}, "finish_reason": "length"}]});
+        assert!(matches!(check_structured(&cut), Err(ProviderError::InvalidOutput(Vendor::Openai, _))));
+        let refused = json!({"choices": [{"message": {"content": null, "refusal": "no"}, "finish_reason": "stop"}]});
+        let err = check_structured(&refused).unwrap_err().to_string();
+        assert!(err.contains("refused"), "{err}");
     }
 
     #[test]

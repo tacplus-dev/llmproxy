@@ -264,11 +264,22 @@ message GenerateCompletionRequest {
   repeated Message messages = 3 [(spec.assert_required) = true, (spec.assert_max_size) = 256];
   repeated ToolSpec tools = 4 [(spec.assert_max_size) = 128];
   int32 max_tokens = 5 [(spec.default_int) = 4096];
+  // output_schema_json, when set, is a JSON Schema (an object, carried as a
+  // string like ToolSpec.input_schema_json) the answer must match (#2): the
+  // vendor's own structured-outputs feature enforces it (Anthropic
+  // output_config.format, OpenAI response_format json_schema strict, Vertex AI
+  // responseJsonSchema), and the text answer is the JSON document. A schema
+  // that is not a JSON object is INVALID_ARGUMENT. An answer that is not valid
+  // JSON, or that the vendor cut short or refused (it ran out of max_tokens,
+  // say), is UNAVAILABLE, so the caller retries it like any transient failure.
+  // A tool_use answer (tools offered too, Anthropic only) is not checked.
+  string output_schema_json = 6;
 }
 
 message GenerateCompletionResponse {
   oneof result {
-    // The model's answer; sized like a prompt (see ContentBlock.text).
+    // The model's answer; sized like a prompt (see ContentBlock.text). With
+    // output_schema_json, the JSON document that matches it.
     string text = 1 [(spec.assert_max_size) = 4194304];
     ToolUse tool_use = 2;
   }
