@@ -1,0 +1,71 @@
+= init
+> Bash git status --short && git diff --stat && git diff -- Cargo.toml src/scripted.rs security-exceptions.yaml STATE.md PROPOSALS.md && /usr/local/bin/repo-looper --repo llmproxy --issue-text 112 | tail -20
+<  M Cargo.lock  M Cargo.toml  M PROPOSALS.md  M STATE.md  M security-exceptions.yaml  M src/scripted.rs  Cargo.lock               | 21 +--------------------  Cargo.toml               |  5 +++--  PROPOSALS.md             |  3 +++  STATE.md                 |  4 ++--  security-exceptions.yaml | 11 +++--...
+= thinking_tokens
+= thinking_tokens
+> Bash git diff Cargo.lock; which cargo; grep -n 'serde-saphyr\|serde_yaml\|unsafe-libyaml' -r Cargo.lock Cargo.toml src | head; sed -n 30,75p src/scripted.rs; git log --oneline -3 origin/main
+< diff --git a/Cargo.lock b/Cargo.lock index 952dec7..9557251 100644 --- a/Cargo.lock +++ b/Cargo.lock @@ -1154,8 +1154,8 @@ dependencies = [   "regex",   "reqwest",   "serde", + "serde-saphyr",   "serde_json", - "serde_yaml",   "servicemanager",   "sha2 0.10.9",   "spiffe", @@ -2000,19 +2000,6 @@ dep...
+= thinking_tokens
+= thinking_tokens
+> Bash timeout 120 cargo metadata --locked --offline --format-version 1 >/dev/null 2>/tmp/meta.err; echo $?; tail -5 /tmp/meta.err; git diff --cached --stat; git status --short | head
+< 101 error: no matching package named `async-trait` found location searched: crates.io index required by package `llmproxy v0.1.0 (/var/lib/looper-cache/work/llmproxy/issues/112)` note: offline mode (via `--offline`) can sometimes cause surprising resolution failures help: if this error is too confus...
+= thinking_tokens
+= thinking_tokens
+> Bash sed -i 's/^Overwritten to stay current (loopers and agents). Last updated: 2026-12-02 by looper (#56)\./Overwritten to stay current (loopers and agents). Last updated: 2026-12-03 by looper (#112)./; s/ to tag on main once #109'"'"'s merge request merges and `just gates` pass on it;/ to tag on main o...
+< diff --git a/STATE.md b/STATE.md index 2c91de9..241b6af 100644 --- a/STATE.md +++ b/STATE.md @@ -1,11 +1,11 @@  # State: llmproxy   -Overwritten to stay current (loopers and agents). Last updated: 2026-12-02 by looper (#56). +Overwritten to stay current (loopers and agents). Last updated: 2026-12-03...
+Now commit (code change, then STATE.md alone) and land.
+> Bash git add Cargo.lock Cargo.toml PROPOSALS.md security-exceptions.yaml src/scripted.rs && git commit -q -F - <<'EOF' Read the scripted stand-in's YAML with serde-saphyr, not the deprecated serde_yaml (#112)  serde_yaml 0.9 is deprecated and was the last path to the unmaintained unsafe-libyaml (RUSTSEC-...
+< 6b8a771 STATE.md: src/scripted.rs on serde-saphyr, no RUSTSEC exception left; v0.2.9 to tag (#112) fe54cfb Read the scripted stand-in's YAML with serde-saphyr, not the deprecated serde_yaml (#112) 9ca4611 Merge pull request #110 from tacplus-dev/looper/mr-llmproxy-109 [2026-12-03T02:02:03Z] checkpoi...
+> Bash nohup /usr/local/bin/repo-looper --repo llmproxy --issue 112 --land > /tmp/land112.log 2>&1 & echo $!
+< 1141138
+> ToolSearch {"query":"select:Monitor","max_results":1}
+< 
+> Bash while kill -0 1141138 2>/dev/null; do sleep 20; done; tail -30 /tmp/land112.log
+= background_tasks_changed
+= task_started
+< Command running in background with ID: b34tkhyye. Output is being written to: /var/lib/looper-cache/work/llmproxy/homes/looper-112/tmp/claude-61053/-var-lib-looper-cache-work-llmproxy-issues-112/48c881ed-717b-490a-ae79-b96422c6d9d5/tasks/b34tkhyye.output. You will be notified when it completes. To c...
+> Bash sleep 5; cat /tmp/land112.log | tail -10
+= task_started
+= task_notification
+< [2026-12-03T02:02:07Z] the gates full (no gates.yaml) on your commits rebased onto main-green 9ca4611, the last main the rolling check found green: a local build on this looper VM before the merge request opens (looper#250)
+The land is building; I'll wait for its notification.
+> Bash until ! kill -0 1141138 2>/dev/null; do sleep 30; done; tail -15 /tmp/land112.log
+= task_started
+= task_updated
+= task_notification
+= background_tasks_changed
+= task_notification
+< [2026-12-03T02:02:07Z] the gates full (no gates.yaml) on your commits rebased onto main-green 9ca4611, the last main the rolling check found green: a local build on this looper VM before the merge request opens (looper#250) [2026-12-03T02:06:56Z] checkpoint of #112 (merge request) pushed to looper/l...
+> Bash /usr/local/bin/repo-looper --repo llmproxy --issue 112 --checkpoint "Done: merge request #114 open (fe54cfb serde-saphyr move: serde_yaml and unsafe-libyaml out of Cargo.lock, RUSTSEC-2024-0449 out of security-exceptions.yaml, test a_turn_is_a_single_key_map_naming_its_kind, PROPOSALS.md; 6b8a771 ST...
+= task_started
+= task_notification
+< [2026-12-03T02:07:25Z] checkpoint of #112 (a step) pushed to looper/llmproxy-112:  9 files changed, 290 insertions(+), 38 deletions(-)
+The fix for #112 is in a pull request, https://github.com/tacplus-dev/llmproxy/pull/114. The full gates passed on it in a local build, rebased onto `main-green` (9ca4611). That build is feedback only; the status a merge relies on is set off this VM.
+
+The previous run's work was already done, but no build had ever run on it (the build queue gave no slot). This run committed it unchanged except for `STATE.md`, which I also updated:
+
+- **fe54cfb:** `src/scripted.rs` now reads the scripted stand-in's YAML with `serde-saphyr` 2.2 instead of the deprecated `serde_yaml`.
+  - `serde_yaml` and `unsafe-libyaml` are out of `Cargo.lock`.
+  - The RUSTSEC-2024-0449 entry is out of `security-exceptions.yaml`, and its comment is updated.
+  - A new test, `a_turn_is_a_single_key_map_naming_its_kind`, checks that the scripts' `- text:` / `- tool_use:` form still parses. It also checks that unknown kinds, turns with more than one key, and extra fields are rejected.
+  - `PROPOSALS.md` marks the proposal to remove the unmaintained crates as done.
+- **6b8a771:** `STATE.md` only. The Known gaps line drops the `unsafe-libyaml` exception, and the version line now says v0.2.9 is to be tagged.
+
+This change touches no service handlers, so the trace-propagation rule had nothing to check; the previous run's `looper-trace check` found no handlers.
+
+**Left for the run after #114 merges:** once `just gates` pass on main, tag `v0.2.9` there and push it, then comment the outcome on #112 and close it. No backport is needed: there is no `release/0.2` branch, and `release/0.1` is retired.
+= success: The fix for #112 is in a pull request, https://github.com/tacplus-dev/llmproxy/pull/114. The full gates passed on it in a local build, rebased onto `main-green` (9ca4611). That build is feedback only; the status a merge relies on is set off this VM.
+
+The previous run's work was already done, but no build had ever run on it (the build queue gave no slot). This run committed it unchanged except for `STATE.md`, which I also updated:
+
+- **fe54cfb:** `src/scripted.rs` now reads the scripted stand-in's YAML with `serde-saphyr` 2.2 instead of the deprecated `serde_yaml`.
+  - `serde_yaml` and `unsafe-libyaml` are out of `Cargo.lock`.
+  - The RUSTSEC-2024-0449 entry is out of `security-exceptions.yaml`, and its comment is updated.
+  - A new test, `a_turn_is_a_single_key_map_naming_its_kind`, checks that the scripts' `- text:` / `- tool_use:` form still parses. It also checks that unknown kinds, turns with more than one key, and extra fields are rejected.
+  - `PROPOSALS.md` marks the proposal to remove the unmaintained crates as done.
+- **6b8a771:** `STATE.md` only. The Known gaps line drops the `unsafe-libyaml` exception, and the version line now says v0.2.9 is to be tagged.
+
+This change touches no service handlers, so the trace-propagation rule had nothing to check; the previous run's `looper-trace check` found no handlers.
+
+**Left for the run after #114 merges:** once `just gates` pass on main, tag `v0.2.9` there and push it, then comment the outcome on #112 and close it. No backport is needed: there is no `release/0.2` branch, and `release/0.1` is retired.
+= usage: {"claude-opus-5-5":{"inputTokens":24,"outputTokens":3662,"cacheReadInputTokens":449452,"cacheCreationInputTokens":30958,"webSearchRequests":0,"costUSD":0.41089039999999993,"contextWindow":1000000,"maxOutputTokens":128000,"thinkingTokens":398,"canonicalModel":"claude-opus-5-5","provider":"firstParty","costBasis":"list"}}
