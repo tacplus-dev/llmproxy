@@ -66,3 +66,4 @@ Append-only: add entries at the end, never edit or remove one (CI enforces it). 
 - 2026-12-01 looper issue The release build of release/0.1 is red at 4c378d5 (#93)
 - 2026-12-02 looper release v0.2.6 (https://github.com/tacplus-dev/llmproxy/releases/tag/v0.2.6)
 - 2026-12-02 looper release v0.2.7 (https://github.com/tacplus-dev/llmproxy/releases/tag/v0.2.7)
+- 2026-12-07 agent issue Cargo.lock: serde_json 1.0.151 -> 1.0.157 (RUSTSEC-2026-0649, RUSTSEC-2026-0650), lockfile-only (https://rustsec.org/advisories/RUSTSEC-2026-0649, https://rustsec.org/advisories/RUSTSEC-2026-0650)
