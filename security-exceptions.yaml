@@ -10,6 +10,15 @@
 # Jody's triage on #56 (2026-11-10, 2026-11-28) accepts the chassis' unmaintained crates until 2027-02-10. Of the
 # five, tacplus 2.6.13 and 2.7.2 took out backoff, instant, rustls-pemfile and chrono; unsafe-libyaml is left, through
 # llmproxy's own serde_yaml 0.9 (src/scripted.rs). Moving that to serde-saphyr removes this entry (PROPOSALS.md).
+#
+# #120: CVE-2026-107494 and CVE-2026-124709 (OpenSSL 3.5.9-1~deb13u1) and CVE-2026-124851
+# (libzstd1 1.5.7+dfsg-1), HIGH, in the base debian:trixie-slim the Dockerfile builds FROM
+# (8aa5a7bf, 13.8, the tag's newest). The release stage upgrades to 3.5.10-1~deb13u1 and
+# 1.5.7+dfsg-1+deb13u1 from the 20261206 snapshot and fails below them (#120), so the
+# image ships fixed, but the scan reads the FROM. Applied by the project looper under
+# Jody's gateway#75 rule (2026-11-29, an exception scoped to the pinned digest, lapsing
+# when it moves; Jody can reverse it on #120); expires 2026-12-31. A base image's
+# finding is where the image is (its reference), so the entries are scoped to the digest.
 exceptions:
   - id: DS-0026
     reason: "#64, the Dockerfile has no HEALTHCHECK by design: Kubernetes ignores it, and the operator's tcpSocket probes on 8443 (grpcProbe8443) are the health check"
@@ -19,3 +28,18 @@ exceptions:
     reason: "#56, unsafe-libyaml 0.2.11 is unmaintained, via the deprecated serde_yaml 0.9 that src/scripted.rs reads the scripted stand-in's files with; the generated chassis left it with tacplus 2.7.2, and moving src/scripted.rs to serde-saphyr removes it"
     decided_by: "jodydadescott (hub triage on #56, 2026-11-10 and 2026-11-28)"
     expires: 2027-02-10
+  - id: CVE-2026-107494
+    where: "image debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0*"
+    reason: "#120, OpenSSL (libssl3t64, openssl-provider-legacy, openssl) in the base debian:trixie-slim lags Debian's fix; the release stage upgrades to 3.5.10-1~deb13u1 at build from the 20261206 snapshot and fails below it; lapses when the base digest moves to a build carrying it"
+    decided_by: "project looper under jodydadescott's gateway#75 rule for the Dockerfiles' bases (on #120, 2026-12-07)"
+    expires: 2026-12-31
+  - id: CVE-2026-124709
+    where: "image debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0*"
+    reason: "#120, OpenSSL (libssl3t64, openssl-provider-legacy, openssl) in the base debian:trixie-slim lags Debian's fix; the release stage upgrades to 3.5.10-1~deb13u1 at build from the 20261206 snapshot and fails below it; lapses when the base digest moves to a build carrying it"
+    decided_by: "project looper under jodydadescott's gateway#75 rule for the Dockerfiles' bases (on #120, 2026-12-07)"
+    expires: 2026-12-31
+  - id: CVE-2026-124851
+    where: "image debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0*"
+    reason: "#120, libzstd1 in the base debian:trixie-slim lags Debian's fix; the release stage upgrades to 1.5.7+dfsg-1+deb13u1 at build from the 20261206 snapshot and fails below it; lapses when the base digest moves to a build carrying it"
+    decided_by: "project looper under jodydadescott's gateway#75 rule for the Dockerfiles' bases (on #120, 2026-12-07)"
+    expires: 2026-12-31
