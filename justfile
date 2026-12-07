@@ -32,13 +32,24 @@ image-user:
   user="$(grep -E '^USER ' Dockerfile | tail -n1 | awk '{print $2}' || true)"
   test "$user" = "65532:65532" || { echo "Dockerfile: the last USER must be 65532:65532, not '${user:-root}'" >&2; exit 1; }
 
-# The release image takes Debian's pending security updates at every build (#62): the base tag can lag
-# trixie-security by weeks (zlib1g 1+b1, CVE-2026-85091), so the image's apt step upgrades before it installs.
+# The release image takes Debian's security updates the base tag lags by weeks (#62: zlib1g 1+b1, CVE-2026-85091;
+# #120: libzstd1 1.5.7+dfsg-1 and OpenSSL 3.5.9-1~deb13u1) from a dated snapshot, the same packages at every build,
+# and fails the build below the fixed versions (as gateway#75, gateway#107): the release stage's apt step must hold
+# the snapshot (dated on or after 20261206T000000Z, the first with OpenSSL 3.5.10-1~deb13u1), the upgrade and each
+# floor, and parse as the image's /bin/sh runs it.
 image-upgrade:
   #!/usr/bin/env bash
   set -euo pipefail
-  grep -A1 -E '^RUN apt-get update' Dockerfile | tail -n1 | grep -q 'apt-get upgrade -y' \
-    || { echo "Dockerfile: the apt step must run 'apt-get upgrade' right after 'apt-get update' (#62)" >&2; exit 1; }
+  stage="$(awk 'toupper($1) == "FROM" { s = "" } { s = s $0 "\n" } END { printf "%s", s }' Dockerfile)"
+  for want in 'http://snapshot.debian.org/archive/' '$apt update' 'upgrade -y' 'dpkg --compare-versions' 'zlib1g=1:1.3.dfsg+really1.3.1-1+deb13u1' 'libc6=2.41-12+deb13u5' 'libzstd1=1.5.7+dfsg-1+deb13u1' 'libssl3t64=3.5.10-1~deb13u1' 'openssl-provider-legacy=3.5.10-1~deb13u1' 'openssl=3.5.10-1~deb13u1'; do
+    grep -qF -e "$want" <<<"$stage" || { echo "Dockerfile: the release stage's apt step must hold '$want' (#62, #120)" >&2; exit 1; }
+  done
+  date="$(grep -oE 'snapshot\.debian\.org/archive/%s/[0-9]{8}T[0-9]{6}Z/' <<<"$stage" | head -n1 | cut -d/ -f4)"
+  [[ -n "$date" && ! "$date" < "20261206T000000Z" ]] \
+    || { echo "Dockerfile: the snapshot must be dated on or after 20261206T000000Z, not '${date:-none}' (#120)" >&2; exit 1; }
+  run="$(awk '/^RUN /{ r = 1; s = "" } r { l = $0; c = sub(/\\$/, "", l); s = s l; if (!c) { r = 0; if (s ~ /for floor in/) print substr(s, 5) } }' <<<"$stage")"
+  [[ -n "$run" ]] || { echo "Dockerfile: the release stage has no RUN checking the floors (#120)" >&2; exit 1; }
+  sh -n <<<"$run" || { echo "Dockerfile: the release stage's apt step does not parse (#120)" >&2; exit 1; }
 
 # The release image's base is pinned by digest (#63): a move of the tag cannot change the image, and a base fix
 # arrives as a commit that moves the digest, which the build's security checks scan. Every FROM is (#64), but a

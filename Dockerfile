@@ -43,14 +43,31 @@ FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af6
 # The generated ServiceManager talks TLS to kernel, and this service also
 # makes an outbound TLS call of its own to api.anthropic.com — the ONE
 # outbound credential-bearing call in the whole fleet (see src/anthropic.rs).
-# libssl is already present in trixie-slim; ca-certificates is not.
-# The upgrade applies trixie-security's fixes the base tag does not carry yet,
-# at every image build (#62). The base digest carries zlib1g 1+deb13u1
-# (CVE-2026-85091, #67), so it needs no version pin of its own.
-RUN apt-get update -qq \
- && apt-get upgrade -y -qq --no-install-recommends \
- && apt-get install -y -qq --no-install-recommends ca-certificates \
- && rm -rf /var/lib/apt/lists/*
+# libssl is already present in trixie-slim; ca-certificates (and the openssl it
+# brings) is not.
+# The base tag lags Debian's fixes by weeks (13.8's, built 2026-11-24, ships
+# libzstd1 1.5.7+dfsg-1, CVE-2026-124851, and OpenSSL 3.5.9-1~deb13u1,
+# CVE-2026-107494 and CVE-2026-124709): upgrade it from trixie, trixie-updates
+# and trixie-security as snapshot.debian.org dated them, so every build installs
+# the same packages (13.8's, and trixie-security's libzstd1 deb13u1 and OpenSSL
+# 3.5.10-1~deb13u1), fail the build below the fixed versions (#62, #120, as
+# gateway#75 and gateway#107 do), and drop what apt and dpkg write that would
+# date the image (lists, caches, logs). Move the date to take later fixes, the
+# digest once the tag carries them; `just image-upgrade` checks the floors.
+RUN printf 'deb [check-valid-until=no] http://snapshot.debian.org/archive/%s/20261206T000000Z/ %s main\n' \
+      debian trixie debian trixie-updates debian-security trixie-security > /tmp/snapshot.list \
+ && apt="apt-get -qq -o Dir::Etc::SourceList=/tmp/snapshot.list -o Dir::Etc::SourceParts=/nonexistent -o Acquire::Retries=3" \
+ && $apt update \
+ && DEBIAN_FRONTEND=noninteractive $apt upgrade -y --no-install-recommends \
+ && DEBIAN_FRONTEND=noninteractive $apt install -y --no-install-recommends ca-certificates \
+ && for floor in zlib1g=1:1.3.dfsg+really1.3.1-1+deb13u1 libc6=2.41-12+deb13u5 libzstd1=1.5.7+dfsg-1+deb13u1 libssl3t64=3.5.10-1~deb13u1 openssl-provider-legacy=3.5.10-1~deb13u1 openssl=3.5.10-1~deb13u1; do \
+      have="$(dpkg-query -W -f='${Version}' "${floor%%=*}")"; \
+      dpkg --compare-versions "$have" ge "${floor#*=}" \
+        || { echo "${floor%%=*} $have is older than ${floor#*=} (#62, #120)" >&2; exit 1; }; \
+    done \
+ && $apt clean \
+ && rm -rf /tmp/snapshot.list /var/lib/apt/lists/* /var/cache/apt/*.bin /var/log/apt/* /var/log/dpkg.log \
+      /var/log/alternatives.log /var/cache/ldconfig/aux-cache /var/cache/debconf/*-old /var/lib/dpkg/*-old
 
 # llmproxy needs no root: it runs as a fixed UID/GID, not a useradd default, so
 # the operator's securityContext (runAsUser/runAsGroup 65532) can name it (#25).

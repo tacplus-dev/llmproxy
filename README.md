@@ -80,9 +80,14 @@ patch arrives only as a commit that moves the lock: in the line's build image,
 
 The release image's base is pinned the same way: the Dockerfile's `FROM` names `debian:trixie-slim` by the digest
 of its multi-arch index, and `just gates` fails on a `FROM` without one (#63, #64). The base's fixes arrive only as a
-commit that moves the digest to the tag's current index (`docker buildx imagetools inspect debian:trixie-slim`).
-A fix is pinned in the image only until a digest carries it: zlib1g `1:1.3.dfsg+really1.3.1-1+deb13u1`
-(CVE-2026-85091, #67) was installed by version until the digest moved to a base that ships it (#81).
+commit that moves the digest to the tag's current index (`docker buildx imagetools inspect debian:trixie-slim`),
+or the date of the snapshot.debian.org the release stage upgrades it from (trixie, trixie-updates and
+trixie-security, so every build installs the same packages; #62, #120). That stage fails the build below the
+fixed versions of zlib1g, libc6, libzstd1, libssl3t64, openssl-provider-legacy and openssl, and `just gates`
+(`image-upgrade`) fails unless it holds each floor and a snapshot dated on or after 20261206T000000Z, the first
+with OpenSSL 3.5.10-1~deb13u1. A fix is pinned in the image only until a digest carries it: zlib1g
+`1:1.3.dfsg+really1.3.1-1+deb13u1` (CVE-2026-85091, #67) was installed by version until the digest moved to a base
+that ships it (#81).
 
 ## Releasing
 
