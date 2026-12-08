@@ -67,3 +67,4 @@ Append-only: add entries at the end, never edit or remove one (CI enforces it). 
 - 2026-12-02 looper release v0.2.6 (https://github.com/tacplus-dev/llmproxy/releases/tag/v0.2.6)
 - 2026-12-02 looper release v0.2.7 (https://github.com/tacplus-dev/llmproxy/releases/tag/v0.2.7)
 - 2026-12-07 agent issue Cargo.lock: serde_json 1.0.151 -> 1.0.157 (RUSTSEC-2026-0649, RUSTSEC-2026-0650), lockfile-only (https://rustsec.org/advisories/RUSTSEC-2026-0649, https://rustsec.org/advisories/RUSTSEC-2026-0650)
+- 2026-12-08 looper the gates cross-build llmproxy for linux/amd64 and linux/arm64 (`just release-binaries`: cargo-zigbuild, static musl) to bin/llmproxy-linux-<arch>, and the Dockerfile copies its platform's by TARGETARCH in place of the emulated build stage (`just image-build`, tests/image.rs; ci/release-image.sh builds them in tacplus.lock's build image)

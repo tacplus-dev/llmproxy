@@ -112,9 +112,11 @@ release ([ci/release-notes.sh](ci/release-notes.sh)). A pre-release (`v0.2.0-rc.
 Running the workflow by hand (`gh workflow run release.yml -f version=v0.1.1`) is a dry run: it builds both
 architectures and prints the tags and notes that version would get, and publishes nothing.
 
-The Dockerfile builds itself what the image ships (#85), so the build pipeline (tacplus-dev/build) and release.yml
-publish the same image from the same commit: `llmproxy` is built for each platform in a stage on the build image
-tacplus.lock pins (`just gates` checks it is that one), from the sources and the crates `tacplus build` generated.
+The image copies `llmproxy` for its platform as the gates cross-built it (#85): `just release-binaries`, the gates'
+last step, builds static musl binaries for linux/amd64 and linux/arm64 with cargo-zigbuild (both in the build image
+tacplus.lock pins) to `bin/llmproxy-linux-<arch>`, and the Dockerfile copies `bin/llmproxy-linux-${TARGETARCH}`, so
+the build pipeline (tacplus-dev/build) and release.yml (ci/release-image.sh runs release-binaries in that build
+image) publish the same binaries from the same commit, and no platform's is compiled under emulation.
 The image runs under the [launcher](https://github.com/tacplus-dev/launcher) release the Dockerfile pins
 (`LAUNCHER_VERSION`, v0.1.0), each binary by the sha256 of that release's checksums.txt; `just gates` fails unless
 each was built with the Go the release's go.mod's `toolchain` line names and `govulncheck -mode=binary` finds

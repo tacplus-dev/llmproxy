@@ -1,0 +1,4 @@
+# The image copies the gates' per-platform binaries, bin/llmproxy-linux-<arch> (justfile: release-binaries), and
+# scripts/; the build tree stays out of the context.
+target/
+.git/

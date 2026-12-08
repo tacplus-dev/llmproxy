@@ -2,6 +2,7 @@
 //! and kills llmproxy after HEALTH_TIMEOUT unreachable. From launcher v0.1.0 on the probe is plaintext unless
 //! HEALTH_CA is set (tacplus-dev/launcher#7), so it must name the chassis's plaintext health_probe_port, never the
 //! TLS port 8443, which answers a plaintext preface with EOF and got llmproxy killed every ~5m (#113).
+//! And the image's binary: its platform's, as the gates cross-built it, copied by `${TARGETARCH}` (#85).
 
 use std::path::{Path, PathBuf};
 
@@ -75,4 +76,68 @@ fn the_launcher_probes_the_chassis_plaintext_health_port() {
         !all.iter().any(|i| i.contains("HEALTH_CA")),
         "HEALTH_CA makes the probe speak TLS to {port}: {all:#?}"
     );
+}
+
+/// The release builds the Dockerfile for linux/amd64 and linux/arm64 in one `docker buildx build`, from the commit
+/// and what its gates built (tacplus-dev/looper's publish, looper#287): a binary built for one machine, copied by a
+/// path that is not per platform, would ship in the other platform's image too and not run there. The image copies
+/// its platform's binary, as the gates cross-built it, by `${TARGETARCH}`, and no stage builds it (#85).
+#[test]
+fn copies_its_platforms_binary_by_targetarch() {
+    let all = instructions();
+    // Everything the image takes from its build context: its platform's binary and the scripted stand-in's scripts.
+    let context: Vec<&String> = all
+        .iter()
+        .filter(|i| i.starts_with("COPY ") || i.starts_with("ADD "))
+        .filter(|i| !i.contains("--from=") && !i.contains("://"))
+        .collect();
+    assert_eq!(
+        context,
+        [
+            "COPY bin/llmproxy-linux-${TARGETARCH} /usr/local/bin/llmproxy",
+            "COPY scripts /usr/share/llmproxy/scripts",
+        ],
+        "the image copies from its context only its platform's binary and the scripts: {all:#?}"
+    );
+    let arg = all.iter().position(|i| i == "ARG TARGETARCH");
+    let copy = all.iter().position(|i| i.starts_with("COPY bin/llmproxy-linux-"));
+    let last_from = all.iter().rposition(|i| i.starts_with("FROM "));
+    assert!(arg > last_from && arg < copy, "ARG TARGETARCH in the last stage before the binary's COPY: {all:#?}");
+    let llmproxy: Vec<&String> = all.iter().filter(|i| i.contains("/usr/local/bin/llmproxy")).collect();
+    assert_eq!(llmproxy, [context[0]], "the image's llmproxy is not the gates' binary: {all:#?}");
+    assert!(!all.iter().any(|i| i.starts_with("RUN ") && i.contains("cargo")), "a stage builds llmproxy: {all:#?}");
+}
+
+/// The gates build what the image copies: both platforms' static binaries, each put at the path the Dockerfile
+/// reads for its TARGETARCH.
+#[test]
+fn the_gates_build_the_binary_for_both_platforms() {
+    let justfile = read("justfile");
+    let gates = justfile
+        .lines()
+        .find(|l| l.starts_with("gates:"))
+        .unwrap_or_else(|| panic!("no gates recipe in {justfile}"));
+    assert!(gates.split_whitespace().any(|d| d == "release-binaries"), "the gates do not build the binaries: {gates}");
+    let recipe = justfile
+        .split_once("\nrelease-binaries:")
+        .map(|(_, r)| r.split("\n\n").next().unwrap())
+        .unwrap_or_else(|| panic!("no release-binaries recipe in {justfile}"));
+    assert!(recipe.contains("set -euo pipefail"), "a failed build must fail the gates: {recipe}");
+    assert!(recipe.contains("cargo zigbuild --release --locked --target \"$triple\""), "{recipe}");
+    for (arch, triple) in [("amd64", "x86_64-unknown-linux-musl"), ("arm64", "aarch64-unknown-linux-musl")] {
+        assert!(recipe.contains(&format!("{arch}={triple}")), "no {arch} build for {triple}: {recipe}");
+    }
+    assert!(recipe.contains(r#"cp "target/$triple/release/llmproxy" "bin/llmproxy-linux-$arch""#), "{recipe}");
+    // The binaries are the gates' outputs, never committed, and reach the image's build context.
+    assert!(read(".gitignore").lines().any(|l| matches!(l.trim(), "bin/" | "/bin/")), "bin/ is not ignored");
+    for l in read(".dockerignore").lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
+        let pattern = l.trim_start_matches('/');
+        assert!(
+            !(pattern.starts_with("bin") || pattern.starts_with("scripts") || pattern.starts_with('*') || pattern == "."),
+            "{l} keeps the image's inputs out of the build context"
+        );
+    }
+    // The GitHub release (release.yml) stages its own context: it carries both binaries.
+    let stage = read("ci/release-image.sh");
+    assert!(stage.contains(r#"bin/llmproxy-linux-$arch"#), "ci/release-image.sh does not stage the binaries: {stage}");
 }

@@ -60,18 +60,42 @@ image-base:
   unpinned="$(grep -E '^FROM ' Dockerfile | grep -vE '^FROM ([^ ]+@sha256:[0-9a-f]{64}|scratch)( |$)' || true)"
   test -z "$unpinned" || { echo "Dockerfile: every FROM must be pinned by digest (name:tag@sha256:...), not: $unpinned (#63, #64)" >&2; exit 1; }
 
-# The release image's binary is built for each of its platforms in the Dockerfile, in the build image tacplus.lock
-# pins, the one the gates build and test it in (#85): the gates build for their runner's machine alone, so the image
-# copies no binary of theirs (looper#287).
+# The release image's binary is built for each of its platforms by the gates (release-binaries) and copied by
+# TARGETARCH (#85, looper#287): the release builds linux/amd64 and linux/arm64 in one buildx build from what the
+# gates built, so the image copies no binary built for one machine (a target/release path, a bin/ path without
+# ${TARGETARCH}), and no stage builds it under emulation.
 image-build:
   #!/usr/bin/env bash
   set -euo pipefail
-  want="$(awk '$1 == "build_image:" { print $2 }' tacplus.lock)"
-  got="$(awk '$1 == "FROM" && $NF == "build" && $(NF - 1) == "AS" { print $2 }' Dockerfile)"
-  test -n "$want" && test "$got" = "$want" \
-    || { echo "Dockerfile: the build stage must be FROM tacplus.lock's build_image $want AS build, not '${got:-none}' (#85)" >&2; exit 1; }
-  grep -qxF 'COPY --from=build /src/target/release/llmproxy /usr/local/bin/llmproxy' Dockerfile \
-    || { echo "Dockerfile: the image must copy llmproxy from the build stage, not from the context (#85)" >&2; exit 1; }
+  grep -qxF 'COPY bin/llmproxy-linux-${TARGETARCH} /usr/local/bin/llmproxy' Dockerfile \
+    || { echo "Dockerfile: the image must copy llmproxy as the gates built it for its platform, bin/llmproxy-linux-\${TARGETARCH} (#85)" >&2; exit 1; }
+  copies="$(awk '/^[[:space:]]*#/ { next } { l = l $0 } /\\[[:space:]]*$/ { sub(/\\[[:space:]]*$/, " ", l); next } { print l; l = "" }' Dockerfile | grep -E '^(COPY|ADD) ' | grep -vF -e '--from=' || true)"
+  while read -r ins args; do
+    read -ra w <<<"$args"
+    ((${#w[@]} > 1)) || continue
+    for a in "${w[@]:0:${#w[@]}-1}"; do
+      [[ "$a" != --* && "$a" != *://* ]] || continue
+      if [[ "$a" == *target/release* || ( "$a" =~ ^(\./)?bin/ && "$a" != *'${TARGETARCH}'* ) ]]; then
+        echo "Dockerfile: $ins $a copies a binary built for one machine into the image of every platform (#85)" >&2; exit 1
+      fi
+    done
+  done <<<"$copies"
+  if grep -E '^RUN .*cargo' Dockerfile; then echo "Dockerfile: no stage builds llmproxy, the gates do (release-binaries) (#85)" >&2; exit 1; fi
+
+# The binary the image ships, one per platform it is built for: the release pipeline builds linux/amd64 and
+# linux/arm64 in one `docker buildx build` from what the gates built, so the gates cross-build both (static musl,
+# with cargo-zigbuild and zig, which tacplus.lock's build image carries; the flags of the fleet gateway's `rust:`
+# client recipe, tacplus#195) and put each where the Dockerfile COPYs it by TARGETARCH: bin/llmproxy-linux-<arch>,
+# untracked.
+release-binaries: generate
+  #!/usr/bin/env bash
+  set -euo pipefail
+  mkdir -p bin
+  for pair in amd64=x86_64-unknown-linux-musl arm64=aarch64-unknown-linux-musl; do
+    arch="${pair%%=*}" triple="${pair#*=}"
+    cargo zigbuild --release --locked --target "$triple"
+    cp "target/$triple/release/llmproxy" "bin/llmproxy-linux-$arch"
+  done
 
 # The release image's launcher (PID 1) is a tacplus-dev/launcher release the Dockerfile pins by version and by each
 # binary's sha256 (#85), and the gates fail unless each binary is built with the Go the release's go.mod's
@@ -100,5 +124,5 @@ launcher:
     go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 -mode=binary "$dir/launcher-linux-$arch"
   done
 
-# The gates every change passes before it is pushed.
-gates: image-user image-upgrade image-base image-build launcher test
+# The gates every change passes before it is pushed; last, the image's binaries.
+gates: image-user image-upgrade image-base image-build launcher test release-binaries

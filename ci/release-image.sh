@@ -4,11 +4,12 @@
 #
 # Usage:  ci/release-image.sh VERSION REVISION [TAG...]
 #
-# The Dockerfile builds the binary for each architecture itself and fetches the launcher (#85): this stages a build
-# context with what it COPYs (the sources and the generated crates of `tacplus build`), and builds it once per
-# architecture, labelled with VERSION and REVISION. With TAGs, each architecture is pushed by digest and
-# $IMAGE:<TAG> (each TAG) is pointed at both. Without, nothing is pushed: the dry run. ARCHS (default
-# "amd64 arm64") narrows it for a local build.
+# The Dockerfile copies each architecture's binary as `just release-binaries` cross-built it
+# (bin/llmproxy-linux-<arch>, which the gates leave) and fetches the launcher (#85): this runs release-binaries in the
+# build image tacplus.lock pins (as ci/tacplus.sh runs tacplus) unless bin/ holds them, stages a build context with
+# what the Dockerfile COPYs (those binaries and the scripts), and builds it once per architecture, labelled with VERSION and REVISION. With TAGs,
+# each architecture is pushed by digest and $IMAGE:<TAG> (each TAG) is pointed at both. Without, nothing is pushed:
+# the dry run. ARCHS (default "amd64 arm64") narrows it for a local build.
 set -euo pipefail
 
 version="$1"
@@ -17,11 +18,20 @@ shift 2
 image="${IMAGE:-ghcr.io/tacplus-dev/llmproxy}"
 root="$(cd "$(dirname "$0")/.." && pwd)"
 
+if [[ ! -f "$root/bin/llmproxy-linux-amd64" || ! -f "$root/bin/llmproxy-linux-arm64" ]]; then
+  build="$(sed -n -E 's/^build_image:[[:space:]]*"?([^"[:space:]]+)"?.*$/\1/p' "$root/tacplus.lock" | head -1)"
+  [[ "$build" == *@sha256:* ]] || { echo "release-image.sh: tacplus.lock names no build_image by digest" >&2; exit 1; }
+  docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -e CARGO_HOME=/tmp/cargo -v "$root:$root" -w "$root" \
+    "$build" just release-binaries
+fi
+
 ctx="$root/target/image/context"
 rm -rf "$ctx"
-mkdir -p "$ctx/target"
-cp -R "$root/Dockerfile" "$root/Cargo.toml" "$root/Cargo.lock" "$root/src" "$root/proto" "$root/scripts" "$ctx/"
-cp -R "$root/target/generated-sources" "$ctx/target/"
+mkdir -p "$ctx/bin"
+cp -R "$root/Dockerfile" "$root/scripts" "$ctx/"
+for arch in ${ARCHS:-amd64 arm64}; do
+  cp "$root/bin/llmproxy-linux-$arch" "$ctx/bin/"
+done
 
 digests=()
 for arch in ${ARCHS:-amd64 arm64}; do

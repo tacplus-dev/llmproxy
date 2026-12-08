@@ -19,19 +19,6 @@ ADD --chmod=0755 --checksum=sha256:${LAUNCHER_SHA256_amd64} \
 ADD --chmod=0755 --checksum=sha256:${LAUNCHER_SHA256_arm64} \
     https://github.com/tacplus-dev/launcher/releases/download/${LAUNCHER_VERSION}/launcher-linux-arm64 /launcher-arm64
 
-# The binary, built for each platform of the image in the build image tacplus.lock
-# pins (multi-arch, Debian 13.8 like the base below): the gates build for their
-# runner's machine alone, so a binary of theirs cannot ship (#85, looper#287).
-# The generated crates are the gates' (`tacplus build`), as the release's other
-# outputs are. `just image-build` checks this FROM is tacplus.lock's build_image.
-FROM ghcr.io/tacplus-dev/tacplus/build:2.8.0@sha256:2b40f0b31b3143153bfb13f19f61bf5f591184687a846fe4662e4d34ec249911 AS build
-WORKDIR /src
-COPY Cargo.toml Cargo.lock ./
-COPY src src
-COPY proto proto
-COPY target/generated-sources target/generated-sources
-RUN cargo build --release --locked
-
 # Public base, deliberately and visibly: tacplus-dev builds with nothing from a
 # private registry (PROVENANCE.md names the hardened base this replaces).
 # Pinned by digest, the tag's multi-arch index (#63): the base's unfixed HIGH
@@ -79,11 +66,14 @@ RUN groupadd --system --gid 65532 llmproxy \
 
 # No grpc_health_probe: the operator renders tcpSocket probes on 8443
 # (grpcProbe8443 in the chart), so the binary would be dead weight.
-COPY --from=build /src/target/release/llmproxy /usr/local/bin/llmproxy
+# This platform's binary (static musl): the gates cross-build one for each platform the release builds
+# (linux/amd64 and linux/arm64, one buildx build) to bin/llmproxy-linux-<arch> (justfile: release-binaries; #85,
+# looper#287); `just image-build` checks the image copies no binary built for one machine.
+ARG TARGETARCH
+COPY bin/llmproxy-linux-${TARGETARCH} /usr/local/bin/llmproxy
 # The harness-scripted stand-in's scripts (src/scripted.rs SCRIPTS_DIR).
 COPY scripts /usr/share/llmproxy/scripts
 
-ARG TARGETARCH
 COPY --from=launcher /launcher-${TARGETARCH} /usr/local/bin/launcher
 # The launcher's probe is plaintext without HEALTH_CA (launcher v0.1.0, tacplus-dev/launcher#7), so it probes the
 # chassis's plaintext health_probe_port, 8444, never the TLS port 8443: there it fails every probe and kills
