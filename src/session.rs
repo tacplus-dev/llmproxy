@@ -20,6 +20,7 @@ use crate::anthropic::{
     session_user_id, to_wire_messages, ReplyBlock, TurnReply, WireMessage, WireToolResult,
 };
 use crate::budget::{Ledger, UsageRow};
+use crate::callbacks::CallError;
 use crate::providers::{vendor_name, ProviderError, Resolved};
 use crate::service::{to_status, LlmProxyService, SCRIPTED_MODEL};
 
@@ -224,6 +225,20 @@ impl LlmProxyService {
             return (calls.iter().map(lost_result).collect(), true);
         };
 
+        let timed_out_result = |call: &ToolCall| WireToolResult {
+            tool_use_id: call.id.to_string(),
+            content: format!(
+                "tool {} timed out after {}; the call may or may not have taken effect; check before retrying",
+                call.name,
+                human_duration(timeout)
+            ),
+            is_error: true,
+        };
+
+        // The timeout bounds the whole call, enqueueing included (#122): a
+        // caller that stops reading its stream fills the outbound queue, and
+        // the send must not outlive the deadline.
+        let deadline = tokio::time::Instant::now() + timeout;
         let mut sent = Vec::with_capacity(calls.len());
         for call in calls {
             let frame_id = format!("llmproxy-{}", self.next_frame.fetch_add(1, Ordering::Relaxed));
@@ -237,29 +252,22 @@ impl LlmProxyService {
                     "_meta": {"turn": turn_id},
                 },
             });
-            let answer = stream.call(&frame_id, frame.to_string(), trace_id).await.ok();
-            sent.push((frame_id, answer, tokio::time::Instant::now() + timeout));
+            let answer = stream.call(&frame_id, frame.to_string(), trace_id, deadline).await;
+            sent.push((frame_id, answer));
         }
 
         let mut lost = false;
         let mut results = Vec::with_capacity(calls.len());
-        for (call, (frame_id, answer, deadline)) in calls.iter().zip(sent) {
+        for (call, (frame_id, answer)) in calls.iter().zip(sent) {
             let result = match answer {
-                None => None,
-                Some(answer) => match tokio::time::timeout_at(deadline, answer).await {
+                Err(CallError::Lost) => None,
+                Err(CallError::TimedOut) => Some(timed_out_result(call)),
+                Ok(answer) => match tokio::time::timeout_at(deadline, answer).await {
                     Ok(Ok(payload)) => Some(tool_result(call.id, &payload)),
                     Ok(Err(_)) => None,
                     Err(_) => {
                         stream.forget(&frame_id);
-                        Some(WireToolResult {
-                            tool_use_id: call.id.to_string(),
-                            content: format!(
-                                "tool {} timed out after {}; the call may or may not have taken effect; check before retrying",
-                                call.name,
-                                human_duration(timeout)
-                            ),
-                            is_error: true,
-                        })
+                        Some(timed_out_result(call))
                     }
                 },
             };

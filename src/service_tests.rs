@@ -612,6 +612,37 @@ async fn a_tool_timeout_becomes_a_descriptive_is_error_result() {
     assert_eq!(result["is_error"], true);
 }
 
+/// (d) #122: a caller that keeps its stream open but stops reading fills the
+/// 64-frame outbound queue; the next turns sharing that stream still end at
+/// their own tool-call timeout, with the same result an unanswered frame gets.
+#[tokio::test]
+async fn a_full_callback_queue_still_times_out_the_tool_call() {
+    let h = Harness::start_with(|c| c.tool_call_timeout_ms = 50, None).await;
+    let (_answers, rx) = mpsc::channel::<Result<McpResponse, tonic::Status>>(1);
+    let _unread = h.svc.callbacks.open(FRANK_A.spiffe(), Box::pin(ReceiverStream::new(rx)));
+
+    // Each turn leaves its unanswered frame in the queue nobody reads.
+    for i in 0..64 {
+        h.turn(FRANK_A, turn_request(&format!("t-{i}"), true)).await.unwrap();
+    }
+
+    let (a, b) = tokio::time::timeout(Duration::from_secs(5), async {
+        tokio::join!(
+            h.turn(FRANK_A, turn_request("t-64", true)),
+            h.turn(FRANK_A, turn_request("t-65", true)),
+        )
+    })
+    .await
+    .expect("a full callback queue does not hold the turns past their tool-call timeout");
+    for resp in [a.unwrap(), b.unwrap()] {
+        assert_eq!(resp.stop_reason, StopReason::EndTurn as i32);
+        assert_eq!(
+            tool_result_text(&resp.appended[1]),
+            "tool post_room timed out after 50 ms; the call may or may not have taken effect; check before retrying"
+        );
+    }
+}
+
 /// (e) the caller's stream drops mid-turn: callback_lost, no hang.
 #[tokio::test]
 async fn a_stream_drop_mid_turn_ends_the_turn_callback_lost() {

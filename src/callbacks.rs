@@ -25,9 +25,14 @@ pub type OutboundStream = Pin<Box<dyn Stream<Item = Result<McpRequest, Status>> 
 /// Frames a caller has not read yet before llmproxy stops sending.
 const OUTBOUND_BUFFER: usize = 64;
 
-/// The stream is gone: closed, replaced, or the caller stopped reading.
-#[derive(Debug)]
-pub struct CallbackLost;
+/// Why a frame could not be sent.
+#[derive(Debug, PartialEq, Eq)]
+pub enum CallError {
+    /// The stream is gone: closed or replaced.
+    Lost,
+    /// The caller left its outbound queue full past the frame's deadline.
+    TimedOut,
+}
 
 pub struct CallbackStream {
     generation: u64,
@@ -38,34 +43,40 @@ pub struct CallbackStream {
 
 impl CallbackStream {
     /// Sends one JSON-RPC frame, carrying the `trace_id` of the request that
-    /// caused it, and returns where its answer will arrive.
+    /// caused it, and returns where its answer will arrive. Waiting for room
+    /// in the caller's outbound queue ends at `deadline` (#122): a caller that
+    /// stops reading cannot hold a turn past its tool-call timeout.
     pub async fn call(
         &self,
         frame_id: &str,
         payload: String,
         trace_id: &str,
-    ) -> Result<oneshot::Receiver<String>, CallbackLost> {
+        deadline: tokio::time::Instant,
+    ) -> Result<oneshot::Receiver<String>, CallError> {
         let (tx, rx) = oneshot::channel();
         self.pending.lock().unwrap().insert(frame_id.to_string(), tx);
         let out = self.out.lock().unwrap().clone();
         let sent = match out {
-            Some(out) => out
-                .send(Ok(McpRequest {
+            Some(out) => {
+                let frame = out.send(Ok(McpRequest {
                     payload,
                     // llmproxy is a platform service, not tenant_owned: its carrier names no tenant.
                     tenant: String::new(),
                     trace_id: trace_id.to_string(),
                     ..Default::default()
-                }))
-                .await
-                .is_ok(),
-            None => false,
+                }));
+                match tokio::time::timeout_at(deadline, frame).await {
+                    Ok(Ok(())) => Ok(rx),
+                    Ok(Err(_)) => Err(CallError::Lost),
+                    Err(_) => Err(CallError::TimedOut),
+                }
+            }
+            None => Err(CallError::Lost),
         };
-        if !sent {
+        if sent.is_err() {
             self.pending.lock().unwrap().remove(frame_id);
-            return Err(CallbackLost);
         }
-        Ok(rx)
+        sent
     }
 
     /// Forgets a frame (its timeout fired); a late answer is then dropped and
