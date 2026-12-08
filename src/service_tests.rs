@@ -520,16 +520,19 @@ async fn every_tools_call_frame_carries_the_turns_trace_id() {
     let h = Harness::start().await;
     let callback = h.open_callback(FRANK_A, Answer::Result).await;
 
-    for thread in ["t-1", "t-2"] {
+    // Well-formed trace_ids (tacplus #265: 22 base64url characters, not of low
+    // entropy), as the generated Validate of every request demands.
+    let traces = [("t-1", "Qm3xV7pLz9KwR2tYbN8sD4"), ("t-2", "Hf8kP2wXr5ZvJ9mT4yLq7B")];
+    for (thread, trace_id) in traces {
         let req = SessionTurnRequest {
-            trace_id: format!("trace-{thread}"),
+            trace_id: trace_id.to_string(),
             ..turn_request(thread, true)
         };
         h.turn(FRANK_A, req).await.expect("turn succeeds");
     }
 
     assert_eq!(callback.frames().len(), 2);
-    assert_eq!(callback.trace_ids(), vec!["trace-t-1".to_string(), "trace-t-2".to_string()]);
+    assert_eq!(callback.trace_ids(), vec![traces[0].1.to_string(), traces[1].1.to_string()]);
     // The trace travels in field 200, not in the JSON-RPC payload.
     assert!(callback.frames().iter().all(|f| f["params"]["_meta"].get("trace_id").is_none()));
 }
