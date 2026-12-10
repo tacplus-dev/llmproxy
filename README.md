@@ -84,8 +84,8 @@ commit that moves the digest to the tag's current index (`docker buildx imagetoo
 or the date of the snapshot.debian.org the release stage upgrades it from (trixie, trixie-updates and
 trixie-security, so every build installs the same packages; #62, #120). That stage fails the build below the
 fixed versions of zlib1g, libc6, libzstd1, libssl3t64, openssl-provider-legacy and openssl, and `just gates`
-(`image-upgrade`) fails unless it holds each floor and a snapshot dated on or after 20261206T000000Z, the first
-with OpenSSL 3.5.10-1~deb13u1. A fix is pinned in the image only until a digest carries it: zlib1g
+(`image-upgrade`) fails unless it holds each floor and a snapshot dated on or after 20261210T000000Z, the first
+with glibc 2.41-12+deb13u6 (CVE-2026-136270). A fix is pinned in the image only until a digest carries it: zlib1g
 `1:1.3.dfsg+really1.3.1-1+deb13u1` (CVE-2026-85091, #67) was installed by version until the digest moved to a base
 that ships it (#81).
 
