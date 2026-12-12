@@ -4,6 +4,12 @@ language: rust
 pkg: com.github.tacplusdev.llmproxy
 output-dir: target/generated-sources
 src: proto
+# A fleet builds llmproxy from its locked commit against the fleet's merged
+# protos: its contract has the fleet stamp its callers (LlmProxy's
+# auth_services_from_fleet), so its release image, built without a fleet,
+# admits no callers (tacplus-dev/tacplus#1038; tacplus docs/USER.md,
+# "Which services a fleet builds").
+fleet-built: true
 header: |
   Copyright (c) 2026 Jody Scott
   SPDX-License-Identifier: Apache-2.0
