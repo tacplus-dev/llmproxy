@@ -13,7 +13,7 @@ lang:
             anyhow: 1.0.103
             async-trait: 0.1.89
             axum: 0.8.8
-            base64: 0.22.1
+            base64: 0.21.7
             bytes: 1.11.1
             env_logger: 0.11.8
             flate2: 1.1.9

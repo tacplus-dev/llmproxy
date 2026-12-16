@@ -191,6 +191,12 @@ dependencies = [
 
 [[package]]
 name = "base64"
+version = "0.21.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9d297deb1925b89f2ccc13d7635fa0714f12c87adce1c75356b39ca9b7178567"
+
+[[package]]
+name = "base64"
 version = "0.22.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "72b3254f16251a8381aa12e40e3c4d2f0199f8c6508fbecb9d91f575e0fbb8c6"
@@ -744,7 +750,7 @@ version = "1.0.0"
 dependencies = [
  "async-trait",
  "axum",
- "base64",
+ "base64 0.21.7",
  "hyper",
  "jwk",
  "llmproxy-model-types",
@@ -926,7 +932,7 @@ version = "0.1.20"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "96547c2556ec9d12fb1578c4eaf448b04993e7fb79cbaad930a656880a6bdfa0"
 dependencies = [
- "base64",
+ "base64 0.22.1",
  "bytes",
  "futures-channel",
  "futures-util",
@@ -1113,7 +1119,7 @@ name = "key"
 version = "0.1.0"
 dependencies = [
  "aws-lc-rs",
- "base64",
+ "base64 0.21.7",
  "ed25519-dalek",
  "pem",
  "pkcs8",
@@ -1173,7 +1179,7 @@ dependencies = [
  "am",
  "async-trait",
  "aws-lc-rs",
- "base64",
+ "base64 0.21.7",
  "collection",
  "futures",
  "grpcconfig",
@@ -1202,7 +1208,7 @@ dependencies = [
 name = "llmproxy-model-types"
 version = "1.0.0"
 dependencies = [
- "base64",
+ "base64 0.21.7",
  "pbjson",
  "prost",
  "regex",
@@ -1407,7 +1413,7 @@ version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "898bac3fa00d0ba57a4e8289837e965baa2dee8c3749f3b11d45a64b4223d9c3"
 dependencies = [
- "base64",
+ "base64 0.22.1",
  "serde",
 ]
 
@@ -1417,7 +1423,7 @@ version = "3.0.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1d30c53c26bc5b31a98cd02d20f25a7c8567146caf63ed593a9d87b2775291be"
 dependencies = [
- "base64",
+ "base64 0.22.1",
  "serde_core",
 ]
 
@@ -1714,7 +1720,7 @@ version = "0.12.28"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "eddd3ca559203180a307f12d114c268abf583f59b03cb906fd0b3ff8646c1147"
 dependencies = [
- "base64",
+ "base64 0.22.1",
  "bytes",
  "futures-core",
  "futures-util",
@@ -1768,7 +1774,7 @@ dependencies = [
 name = "rotation"
 version = "0.1.0"
 dependencies = [
- "base64",
+ "base64 0.21.7",
  "llmproxy-model-types",
  "prost",
  "rustls",
@@ -1925,7 +1931,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "969cde0349344dbbf58b5f9badbfb8f806db13969364eb8007c057ef687007d9"
 dependencies = [
  "annotate-snippets",
- "base64",
+ "base64 0.22.1",
  "encoding_rs_io",
  "granit-parser",
  "nohash-hasher",
@@ -2018,7 +2024,7 @@ name = "service_im"
 version = "0.1.0"
 dependencies = [
  "async-trait",
- "base64",
+ "base64 0.21.7",
  "hex",
  "hmac",
  "llmproxy-model-types",
@@ -2331,7 +2337,7 @@ dependencies = [
 name = "token"
 version = "0.1.0"
 dependencies = [
- "base64",
+ "base64 0.21.7",
  "ed25519-dalek",
  "jwk",
  "key",
@@ -2455,7 +2461,7 @@ checksum = "ac2a5518c70fa84342385732db33fb3f44bc4cc748936eb5833d2df34d6445ef"
 dependencies = [
  "async-trait",
  "axum",
- "base64",
+ "base64 0.22.1",
  "bytes",
  "h2",
  "http",
@@ -2926,7 +2932,7 @@ dependencies = [
 name = "wkt"
 version = "0.1.0"
 dependencies = [
- "base64",
+ "base64 0.21.7",
  "prost",
  "prost-types",
  "serde",
